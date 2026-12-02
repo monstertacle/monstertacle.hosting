@@ -10,35 +10,25 @@ internal sealed class GitHubWorkloadTrust
 
     private readonly JsonWebTokenHandler handler = new() { MaximumTokenSizeInBytes = 16 * 1024 };
     private readonly string audience;
-    private readonly string repositoryId;
-    private readonly string workflowRef;
-    private readonly string branchRef;
-    private readonly string eventName;
-    private readonly string? environment;
-    private readonly string? jobWorkflowRef;
+    private readonly GitHubWorkflowIdentity workflow;
 
-    public GitHubWorkloadTrust(string audience, string repositoryId, string workflowRef, string branchRef,
-        string eventName, string? environment = null, string? jobWorkflowRef = null)
+    public GitHubWorkloadTrust(string audience, GitHubWorkflowIdentity workflow)
     {
         if (string.IsNullOrWhiteSpace(audience) ||
-            string.IsNullOrEmpty(repositoryId) || !repositoryId.All(char.IsAsciiDigit) ||
-            !branchRef.StartsWith("refs/heads/", StringComparison.Ordinal) || branchRef.Length <= "refs/heads/".Length ||
-            !workflowRef.Contains("/.github/workflows/", StringComparison.Ordinal) ||
-            !workflowRef.EndsWith("@" + branchRef, StringComparison.Ordinal) ||
-            eventName is not ("push" or "workflow_dispatch") ||
-            (environment is not null && string.IsNullOrWhiteSpace(environment)) ||
-            (jobWorkflowRef is not null && !jobWorkflowRef.Contains("/.github/workflows/", StringComparison.Ordinal)))
+            string.IsNullOrEmpty(workflow.RepositoryId) || !workflow.RepositoryId.All(char.IsAsciiDigit) ||
+            !workflow.BranchRef.StartsWith("refs/heads/", StringComparison.Ordinal) ||
+            workflow.BranchRef.Length <= "refs/heads/".Length ||
+            !workflow.WorkflowRef.Contains("/.github/workflows/", StringComparison.Ordinal) ||
+            !workflow.WorkflowRef.EndsWith("@" + workflow.BranchRef, StringComparison.Ordinal) ||
+            workflow.EventName is not ("push" or "workflow_dispatch") ||
+            (workflow.Environment is not null && string.IsNullOrWhiteSpace(workflow.Environment)) ||
+            (workflow.JobWorkflowRef is not null && !workflow.JobWorkflowRef.Contains("/.github/workflows/", StringComparison.Ordinal)))
         {
             throw new ArgumentException("GitHub workload trust requires an explicit repository, workflow, branch, audience and trusted event.");
         }
 
         this.audience = audience;
-        this.repositoryId = repositoryId;
-        this.workflowRef = workflowRef;
-        this.branchRef = branchRef;
-        this.eventName = eventName;
-        this.environment = environment;
-        this.jobWorkflowRef = jobWorkflowRef;
+        this.workflow = workflow;
     }
 
     public async Task<bool> AcceptsAsync(string assertion, IEnumerable<SecurityKey> issuerKeys)
@@ -62,14 +52,14 @@ internal sealed class GitHubWorkloadTrust
             return false;
         }
 
-        return Matches(claims, "repository_id", repositoryId) &&
-               Matches(claims, "workflow_ref", workflowRef) &&
-               Matches(claims, "ref", branchRef) &&
-               Matches(claims, "event_name", eventName) &&
-               Matches(claims, "environment", environment) &&
-               (jobWorkflowRef is { } reusable
+        return Matches(claims, "repository_id", workflow.RepositoryId) &&
+               Matches(claims, "workflow_ref", workflow.WorkflowRef) &&
+               Matches(claims, "ref", workflow.BranchRef) &&
+               Matches(claims, "event_name", workflow.EventName) &&
+               Matches(claims, "environment", workflow.Environment) &&
+               (workflow.JobWorkflowRef is { } reusable
                    ? Matches(claims, "job_workflow_ref", reusable)
-                   : Matches(claims, "job_workflow_ref", null) || Matches(claims, "job_workflow_ref", workflowRef));
+                   : Matches(claims, "job_workflow_ref", null) || Matches(claims, "job_workflow_ref", workflow.WorkflowRef));
     }
 
     private static bool Matches(ClaimsIdentity claims, string type, string? expected) =>

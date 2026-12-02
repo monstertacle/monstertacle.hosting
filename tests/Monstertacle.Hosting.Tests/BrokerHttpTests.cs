@@ -101,8 +101,8 @@ public sealed class BrokerHttpTests
 
         using (var wrongWorkflow = new BrokerFixture())
         {
-            var wrongTrust = new GitHubWorkloadTrust(AssertionAudience, repositoryId,
-                workflow.Replace("hosting-oidc-smoke.yml", "other-workflow.yml", StringComparison.Ordinal), main, eventName);
+            var wrongTrust = new GitHubWorkloadTrust(AssertionAudience, new(repositoryId,
+                workflow.Replace("hosting-oidc-smoke.yml", "other-workflow.yml", StringComparison.Ordinal), main, eventName));
             await using var wrongExchange = await wrongWorkflow.StartExchangeAsync(GetKeys, wrongTrust);
             using var wrongHttp = wrongWorkflow.ConnectMcpHttp(wrongExchange.Endpoint);
             using var denied = await Exchange(wrongHttp, wrongExchange.Endpoint, assertion);
@@ -111,7 +111,7 @@ public sealed class BrokerHttpTests
         }
 
         using var fixture = new BrokerFixture();
-        var trust = new GitHubWorkloadTrust(AssertionAudience, repositoryId, workflow, main, eventName);
+        var trust = new GitHubWorkloadTrust(AssertionAudience, new(repositoryId, workflow, main, eventName));
         await using var exchange = await fixture.StartExchangeAsync(GetKeys, trust);
         using var exchangeHttp = fixture.ConnectMcpHttp(exchange.Endpoint);
         var accessToken = await Tool.TokenExchange.ExchangeAsync(exchangeHttp, exchange.Endpoint, assertion, new Uri(Audience), WorkloadScope, ct);
@@ -1131,7 +1131,7 @@ public sealed class BrokerHttpTests
         public async Task<LoopbackTokenExchange> StartExchangeAsync(
             Func<CancellationToken, Task<IEnumerable<SecurityKey>>> githubKeys, GitHubWorkloadTrust? trust = null)
         {
-            trust ??= new GitHubWorkloadTrust(AssertionAudience, "1234567", TrustedWorkflow, "refs/heads/main", "push", "trusted");
+            trust ??= new GitHubWorkloadTrust(AssertionAudience, new("1234567", TrustedWorkflow, "refs/heads/main", "push", "trusted"));
             var exchange = new LoopbackTokenExchange(trust, githubKeys, server, Audience, WorkloadScope, WorkloadSubject);
             await exchange.StartAsync();
             exchangeIssuer = exchange.Issuer;
