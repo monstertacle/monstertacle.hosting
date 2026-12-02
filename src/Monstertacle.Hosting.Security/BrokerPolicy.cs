@@ -103,23 +103,14 @@ internal sealed class BrokerPolicy(IConfiguration configuration, string? workloa
     private static bool Valid(Policy? policy)
     {
         if (policy is not { Version: 1, People: not null, Projects: { Length: > 0 } } ||
-            policy.Projects.Any(project => project is null || !ValidName(project.Id) ||
-                project.Lanes is not { Length: > 0 and <= 8 } ||
-                project.Lanes.Any(lane => !ValidName(lane)) ||
-                !Unique(project.Lanes)) ||
+            !policy.Projects.All(ValidProject) ||
             !Unique(policy.Projects.Select(project => project.Id)))
         {
             return false;
         }
 
         var projects = policy.Projects.ToDictionary(project => project.Id, StringComparer.Ordinal);
-        if (policy.Workload is { } workload &&
-            (!ValidName(workload.Id) || !ValidIdentity(workload.Identity) || workload.ExpiresUtc == default ||
-             workload.Project is null || !projects.ContainsKey(workload.Project) ||
-             workload.Grants is null || !workload.Grants.All(grant =>
-                 ValidGrant(grant, projects) && grant.Project == workload.Project &&
-                 grant.Actions.All(action => action is "start" or "read")) ||
-             !Unique(workload.Grants.Select(grant => grant.Lane))))
+        if (policy.Workload is { } workload && !ValidWorkload(workload, projects))
         {
             return false;
         }
@@ -131,6 +122,19 @@ internal sealed class BrokerPolicy(IConfiguration configuration, string? workloa
                Unique(policy.People.Select(person => person.Id)) &&
                Unique(policy.People.SelectMany(person => person.Identities));
     }
+
+    private static bool ValidProject(Project? project) =>
+        project is not null && ValidName(project.Id) &&
+        project.Lanes is { Length: > 0 and <= 8 } &&
+        project.Lanes.All(ValidName) && Unique(project.Lanes);
+
+    private static bool ValidWorkload(Workload workload, Dictionary<string, Project> projects) =>
+        ValidName(workload.Id) && ValidIdentity(workload.Identity) && workload.ExpiresUtc != default &&
+        workload.Project is not null && projects.ContainsKey(workload.Project) &&
+        workload.Grants is not null && workload.Grants.All(grant =>
+            ValidGrant(grant, projects) && grant.Project == workload.Project &&
+            grant.Actions.All(action => action is "start" or "read")) &&
+        Unique(workload.Grants.Select(grant => grant.Lane));
 
     private static bool ValidIdentity(Identity? identity) =>
         identity is not null && Uri.TryCreate(identity.Issuer, UriKind.Absolute, out var issuer) &&

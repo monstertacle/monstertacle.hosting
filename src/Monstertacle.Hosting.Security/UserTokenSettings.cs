@@ -48,35 +48,40 @@ internal sealed class UserTokenSettings
             {
                 options.ForwardChallenge = JwtBearerDefaults.AuthenticationScheme;
                 options.ForwardDefaultSelector = context =>
-                {
-                    const string prefix = "Bearer ";
-                    var header = context.Request.Headers.Authorization.ToString();
-                    var reader = new JsonWebTokenHandler();
-                    if (header.Length <= 16 * 1024 && header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    {
-                        var token = header[prefix.Length..].Trim();
-                        if (reader.CanReadToken(token))
-                        {
-                            try
-                            {
-                                // Only selects a validator. The selected handler verifies every claim.
-                                if (reader.ReadJsonWebToken(token).Issuer == workloadIssuer)
-                                {
-                                    return WorkloadScheme;
-                                }
-                            }
-                            catch (ArgumentException)
-                            {
-                                // The default handler rejects malformed credentials.
-                            }
-                        }
-                    }
-
-                    return JwtBearerDefaults.AuthenticationScheme;
-                };
+                    SelectBearerScheme(context.Request.Headers.Authorization.ToString(), workloadIssuer);
             });
         }
         services.AddAuthorization();
+    }
+
+    private static string SelectBearerScheme(string header, string workloadIssuer)
+    {
+        const string prefix = "Bearer ";
+        const int maximumHeaderLength = 16 * 1024;
+        if (header.Length > maximumHeaderLength || !header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return JwtBearerDefaults.AuthenticationScheme;
+        }
+
+        var token = header[prefix.Length..].Trim();
+        var reader = new JsonWebTokenHandler();
+        if (!reader.CanReadToken(token))
+        {
+            return JwtBearerDefaults.AuthenticationScheme;
+        }
+
+        try
+        {
+            // Only selects a validator. The selected handler verifies every claim.
+            return reader.ReadJsonWebToken(token).Issuer == workloadIssuer
+                ? WorkloadScheme
+                : JwtBearerDefaults.AuthenticationScheme;
+        }
+        catch (ArgumentException)
+        {
+            // The default handler rejects malformed credentials.
+            return JwtBearerDefaults.AuthenticationScheme;
+        }
     }
 
     private void AddBearer(AuthenticationBuilder authentication, string scheme, string issuer, string scope,
