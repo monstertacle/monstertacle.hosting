@@ -8,7 +8,10 @@ internal static class WorkerEndpoints
 {
     internal static void Map(WebApplication app, BrokerPolicy policy)
     {
-        var workers = app.MapGroup(WorkerContract.Route);
+        var workers = app.MapGroup(WorkerContract.Route)
+            .AddEndpointFilter((invocation, next) => invocation.HttpContext.Features.Get<Worker>() is null
+                ? ValueTask.FromResult<object?>(Results.StatusCode(StatusCodes.Status403Forbidden))
+                : next(invocation));
         workers.MapPost("/claims", (ClaimJob request, HttpContext context, SessionStore store) =>
         {
             if (request.MutationId == Guid.Empty)
@@ -58,5 +61,5 @@ internal static class WorkerEndpoints
             });
     }
 
-    private static Worker CurrentWorker(HttpContext context) => (Worker)context.Items[typeof(Worker)]!;
+    private static Worker CurrentWorker(HttpContext context) => context.Features.Get<Worker>()!;
 }

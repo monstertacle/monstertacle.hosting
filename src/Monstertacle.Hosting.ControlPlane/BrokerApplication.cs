@@ -1,7 +1,6 @@
 using Monstertacle.Hosting.Security;
 using Microsoft.Data.Sqlite;
 using Monstertacle.Hosting.Contracts;
-using Worker = Monstertacle.Hosting.ControlPlane.WorkerRegistrations.WorkerIdentity;
 
 namespace Monstertacle.Hosting.ControlPlane;
 
@@ -38,7 +37,7 @@ public static class BrokerApplication
                     return;
                 }
 
-                context.Items[typeof(Worker)] = worker;
+                context.Features.Set(worker);
             }
 
             try
