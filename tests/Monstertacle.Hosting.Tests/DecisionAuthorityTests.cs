@@ -28,6 +28,8 @@ public sealed class DecisionAuthorityTests
         var tools = await mcp.ListToolsAsync(cancellationToken: timeout.Token);
         Assert.Contains(tools, tool => tool.Name == "project_decisions");
         var args = new Dictionary<string, object?> { ["project"] = "demo", ["parentLane"] = "primary", ["childLane"] = "secondary" };
+        var invalid = new Dictionary<string, object?>(args) { ["parentLane"] = "two lanes" };
+        Assert.True((await mcp.CallToolAsync("project_decisions", invalid, cancellationToken: timeout.Token)).IsError);
         var first = McpTestClient.ReadMcp<DecisionPage>(await mcp.CallToolAsync("project_decisions", args, cancellationToken: timeout.Token));
         var cursor = Assert.Single(first.Events).EventId;
         using var alias = test.Host.Broker.Connect(test.Host.Issuer.Token("alias"));
