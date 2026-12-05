@@ -109,10 +109,7 @@ internal sealed partial class SessionStore
 
         foreach (var child in aggregate.Manifest.Jobs)
         {
-            foreach (var artifact in child.Result?.Manifest.Artifacts ?? [])
-            {
-                _ = ReadVerifiedBytes(connection, transaction, child.Status.JobId, artifact);
-            }
+            if (child.Result is { } result) CheckArtifacts(connection, transaction, result.Manifest);
         }
 
         if (existing is not null)

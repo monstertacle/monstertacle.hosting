@@ -7,6 +7,15 @@ internal sealed class FixtureState(string directory)
     public string DatabasePath => Path.Combine(directory, "broker.db");
     public string WorkerDirectory => Path.Combine(directory, "worker");
 
+    public void RestoreVersionFiveLayout()
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = DatabasePath }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DROP TABLE job_delegations; PRAGMA user_version = 5;";
+        command.ExecuteNonQuery();
+    }
+
     public bool HasAdmission(Guid mutation)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder

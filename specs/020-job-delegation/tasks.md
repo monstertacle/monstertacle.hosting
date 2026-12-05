@@ -1,7 +1,13 @@
 # Job delegation tasks
 
 - [x] Record the owning service, user scenarios, authority and acceptance conditions.
-- [ ] Reproduce the missing public operation with an HTTPS regression.
-- [ ] Add validated route policy, broker contracts, migration, atomic admission and result disposition.
-- [ ] Expose the operations through MCP and document their usage.
-- [ ] Qualify concurrent and revoked callers, restart, verified bytes, current and replayed receipts, and complete the repository gates.
+- [x] Reproduce the missing public operation with an HTTPS regression.
+- [x] Add validated route policy, broker contracts, migration, atomic admission and result disposition.
+- [x] Expose the operations through MCP and document their usage.
+- [x] Qualify concurrent and revoked callers, restart, verified bytes, current and replayed receipts, and complete the repository gates.
+
+## Local acceptance
+
+Before implementation the HTTPS handover read returned 404 for a verified parent. With the new contract, the .NET 11 Release suite passed 49 tests, including 11 delegation scenarios. One existing GitHub-issued OIDC case is restricted to its hosted workflow. A local repetition briefly lost an unrelated loopback MCP connection in the workload test. Three consecutive full reruns passed. The pinned tool package packed and restored from a disposable feed.
+
+The ordinary Codemetr 0.5.0 guard covered 79 tracked C# files and 136 types with zero numeric violations, skipped files or parse errors. Compiler captures for all 16 changed C# files covered every S/O/L/I/D input with zero compilation errors, review findings or violations. The broader static scan flags an existing inactive platform branch in WorkerRuntime. The full compiler-context analysis includes all 79 authored files and flags one generated regular-expression partial outside the authored inventory. Native CI qualifies both supported platforms separately.
