@@ -8,7 +8,10 @@ internal sealed class WorkerBrokerClient(HttpClient client)
 {
     public async Task<JobClaim?> ClaimAsync(Guid mutation, CancellationToken token)
     {
-        using var response = await client.PostAsJsonAsync(WorkerContract.Route + "/claims", new ClaimJob(mutation), token);
+        using var request = new HttpRequestMessage(HttpMethod.Post, WorkerContract.Route + "/claims")
+            { Content = JsonContent.Create(new ClaimJob(mutation)) };
+        request.Headers.Add(WorkerContract.ContinuationHeader, "1");
+        using var response = await client.SendAsync(request, token);
         return response.StatusCode == HttpStatusCode.NoContent ? null : await Read<JobClaim>(response, token);
     }
 
@@ -20,7 +23,9 @@ internal sealed class WorkerBrokerClient(HttpClient client)
 
     public async Task<JobDispatch?> AuthorizeAsync(JobClaim claim, CancellationToken token)
     {
-        using var response = await client.PostAsync(PathFor(claim) + "/dispatch", null, token);
+        using var request = new HttpRequestMessage(HttpMethod.Post, PathFor(claim) + "/dispatch");
+        request.Headers.Add(WorkerContract.ContinuationHeader, "1");
+        using var response = await client.SendAsync(request, token);
         return response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Conflict
             ? null : await Read<JobDispatch>(response, token);
     }

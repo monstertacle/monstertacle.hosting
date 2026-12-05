@@ -31,52 +31,12 @@ internal sealed class WorkerDispatch(
         var request = await runtime.Requests.GetRequestAsync(claim.Fence, token);
         if (request is null)
         {
-            if (current.CancellationRequested)
-            {
-                if (current.State != "cancelled")
-                {
-                    await broker.CompleteAsync(claim,
-                        new(ResultContract.Version, claim.SessionId, claim.JobId, new("cancelled", "not-started"), []), token);
-                }
-
-                ledger.Advance(mutation);
-                return;
-            }
-
-            var dispatch = await broker.AuthorizeAsync(claim, token);
-            if (dispatch is null)
-            {
-                if (current.State is not ("claimed" or "dispatch-authorized"))
-                {
-                    throw new InvalidOperationException("Broker execution has no matching local runtime request.");
-                }
-
-                return;
-            }
-
-            ValidateClaim(claim, dispatch.Claim);
-            var session = await runtime.Sessions.GetSessionAsync(claim.JobId, token);
-            if (session is null)
-            {
-                await runtime.Sessions.CreateSessionAsync(claim.JobId, profile, new(null, null), token);
-            }
-            else if (session.AgentProfileId != profile)
-            {
-                throw new InvalidOperationException("The existing runtime session uses a different worker profile.");
-            }
-
-            current = await broker.StatusAsync(claim, token);
-            ValidateClaim(claim, current);
-            if (!current.CancellationRequested)
-            {
-                await runtime.Requests.SubmitAsync(claim.Fence,
-                    new(claim.JobId, dispatch.Task, TimeSpan.FromMinutes(2), null, false), token);
-            }
-
+            await StartAsync(claim, current, mutation, token);
             return;
         }
 
-        if (request.SessionId != claim.JobId)
+        if (request.SessionId != (claim.Parent?.JobId ?? claim.JobId) ||
+            !await WorkerSessionBinding.MatchesExistingAsync(runtime, claim, request, profile, token))
         {
             throw new InvalidOperationException("The runtime request belongs to another job.");
         }
@@ -111,6 +71,57 @@ internal sealed class WorkerDispatch(
         }
     }
 
+    private async Task StartAsync(JobClaim claim, JobClaim current, Guid mutation, CancellationToken token)
+    {
+        if (current.CancellationRequested)
+        {
+            if (current.State != "cancelled")
+            {
+                await broker.CompleteAsync(claim,
+                    new(ResultContract.Version, claim.SessionId, claim.JobId, new("cancelled", "not-started"), []), token);
+            }
+
+            ledger.Advance(mutation);
+            return;
+        }
+
+        var dispatch = await broker.AuthorizeAsync(claim, token);
+        if (dispatch is null)
+        {
+            if (current.State is not ("claimed" or "dispatch-authorized"))
+            {
+                throw new InvalidOperationException("Broker execution has no matching local runtime request.");
+            }
+
+            return;
+        }
+
+        ValidateClaim(claim, dispatch.Claim);
+        if (claim.Parent is { } parent && dispatch.Task != parent.Acknowledgement)
+            throw new InvalidDataException("The dispatch differs from the registered acknowledgement.");
+        if (!await WorkerSessionBinding.PrepareAsync(runtime, claim, profile, token))
+        {
+            await broker.CompleteAsync(claim,
+                new(ResultContract.Version, claim.SessionId, claim.JobId, new("failed", "not-started"), []), token);
+            ledger.Advance(mutation);
+            return;
+        }
+        current = await broker.StatusAsync(claim, token);
+        ValidateClaim(claim, current);
+        if (!current.CancellationRequested)
+        {
+            if (claim.Parent is not null)
+            {
+                var refreshed = await broker.AuthorizeAsync(claim, token);
+                if (refreshed is null) return;
+                ValidateClaim(claim, refreshed.Claim);
+                if (dispatch != refreshed) throw new InvalidOperationException("The registered continuation changed before submission.");
+            }
+            await runtime.Requests.SubmitAsync(claim.Fence,
+                WorkerSessionBinding.Submission(claim, dispatch.Task), token);
+        }
+    }
+
     private static JobCompletion CreateCompletion(JobClaim claim, JobObservation evidence, ProviderReply? result)
     {
         ArtifactUpload[] artifacts = [];
@@ -126,7 +137,7 @@ internal sealed class WorkerDispatch(
     private static void ValidateClaim(JobClaim expected, JobClaim actual)
     {
         if (expected.JobId != actual.JobId || expected.SessionId != actual.SessionId ||
-            expected.Fence != actual.Fence || expected.Lane != actual.Lane)
+            expected.Fence != actual.Fence || expected.Lane != actual.Lane || expected.Parent != actual.Parent)
         {
             throw new InvalidOperationException("The broker changed the durable claim identity.");
         }

@@ -19,6 +19,9 @@ internal sealed partial class SessionStore
         if (handover?.State is { Revision: 2, ChildLane: { } child } &&
             (!access.Allows(handover.Project, [child], "result") || !access.Allows(handover.Project, [child], "accept-result")))
             return null;
+        if (handover?.State is { ContinuationMutationId: not null, ChildLane: { } source } &&
+            !access.CanContinue(handover.Project, handover.Lane, source))
+            return handover.State with { ContinuationMutationId = null, ContinuationSessionId = null };
         return handover?.State;
     }
 
@@ -43,7 +46,7 @@ internal sealed partial class SessionStore
         {
             if (state.AdmissionMutationId != request.MutationId || state.ChildLane != request.ChildLane ||
                 digest != handover.TaskDigest) return new(DispositionOutcome.Conflict);
-            return new(DispositionOutcome.Ok, state with { Revision = 1, AcceptanceMutationId = null, AcceptedSha256 = null });
+            return new(DispositionOutcome.Ok, state with { Revision = 1, AcceptanceMutationId = null, AcceptedSha256 = null, ContinuationMutationId = null, ContinuationSessionId = null });
         }
 
         if (MutationUsed(connection, tx, access.Principal, handover.Project, request.MutationId))
@@ -79,18 +82,23 @@ internal sealed partial class SessionStore
         if (!AllowsAll(access, child, "result") || !AllowsAll(access, child, "accept-result"))
             return new(DispositionOutcome.Missing);
         if (!VerifiedChild(connection, tx, child!, request.Sha256)) return new(DispositionOutcome.Conflict);
+        if (ReadMandate(connection, tx, jobId) is { } mandate &&
+            (!mandate.Matches(access, handover) || !access.CanContinue(handover.Project, handover.Lane, state.ChildLane!)))
+            return new(DispositionOutcome.Missing);
         if (state.AcceptanceMutationId is { } existing)
             return existing == request.MutationId && state.AcceptedSha256 == request.Sha256
                 ? new(DispositionOutcome.Ok, state) : new(DispositionOutcome.Conflict);
 
         if (MutationUsed(connection, tx, access.Principal, handover.Project, request.MutationId))
             return new(DispositionOutcome.Conflict);
+        var continuation = ActivateContinuation(connection, tx, access, handover, request);
+        if (continuation.State is not { } accepted) return continuation;
         using var update = Command(connection, tx, """
             UPDATE job_delegations SET acceptance_id = $mutation, accepted_sha256 = $digest WHERE parent_job = $job;
             """, ("$mutation", request.MutationId.ToString("D")), ("$digest", request.Sha256), ("$job", jobId.ToString("D")));
         update.ExecuteNonQuery();
         tx.Commit();
-        return new(DispositionOutcome.Ok, state with { Revision = 2, AcceptanceMutationId = request.MutationId,
+        return new(DispositionOutcome.Ok, accepted with { Revision = 2, AcceptanceMutationId = request.MutationId,
             AcceptedSha256 = request.Sha256 });
     }
 
@@ -105,7 +113,8 @@ internal sealed partial class SessionStore
     {
         using var existing = Command(connection, tx, """
             SELECT 1 FROM job_delegations WHERE principal = $principal AND project = $project
-              AND (admission_id = $mutation OR acceptance_id = $mutation) LIMIT 1;
+              AND (admission_id = $mutation OR acceptance_id = $mutation)
+            UNION ALL SELECT 1 FROM job_continuations WHERE principal = $principal AND project = $project AND mutation_id = $mutation LIMIT 1;
             """, ("$principal", principal), ("$project", project), ("$mutation", mutation.ToString("D")));
         return existing.ExecuteScalar() is not null;
     }

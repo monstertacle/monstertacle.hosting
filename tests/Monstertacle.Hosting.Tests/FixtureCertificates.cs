@@ -11,7 +11,14 @@ internal sealed class FixtureCertificates : IDisposable
     public X509Certificate2 Edge { get; } = CreateCertificate("edge", "1.3.6.1.5.5.7.3.2");
     public IReadOnlyDictionary<string, X509Certificate2> Workers => workers;
 
-    public void RegisterWorker(string lane) => workers.Add(lane, CreateCertificate(lane, "1.3.6.1.5.5.7.3.2"));
+    private readonly Dictionary<string, string> workerLanes = new(StringComparer.Ordinal);
+    public string WorkerLane(string id) => workerLanes[id];
+
+    public void RegisterWorker(string id, string? lane = null)
+    {
+        workers.Add(id, CreateCertificate(id, "1.3.6.1.5.5.7.3.2"));
+        workerLanes.Add(id, lane ?? id);
+    }
 
     public void Pin(HttpClientHandler handler) =>
         handler.ServerCertificateCustomValidationCallback = (_, certificate, _, _) => Server.Equals(certificate);
