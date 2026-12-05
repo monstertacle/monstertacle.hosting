@@ -44,6 +44,19 @@ retries. NuGet packaging and publication are outside this release path.
 **Acceptance**: Verify the exact merged revision, run the release workflow, then
 download public assets anonymously, verify them, and run the extracted fixture.
 
+### US4 · Recreate a production Quadlet installation (P1)
+
+An operator can install the four Hosting services from the extracted release
+using an instance name, a private directory and a loopback port. Optional site
+overrides, issuer, public ingress, credentials and existing data remain
+operator inputs. The release includes the installer and generic templates.
+
+**Acceptance**: From an extracted archive, install an empty isolated instance,
+repeat the same command, and complete authenticated work on both worker lanes.
+Retirement stops the installation and archives its units while retaining its
+volumes. A separate production rollout proves the use of private configuration,
+persistent mounts and protected ingress.
+
 ## Scope
 
 Reuse the existing chiseled ASP.NET Core 11 images, deterministic worker and

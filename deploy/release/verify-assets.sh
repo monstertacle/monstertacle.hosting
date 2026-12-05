@@ -16,7 +16,7 @@ esac
 name="monstertacle-hosting-$tag-linux-amd64"
 bundle="$name-bundle.tar.gz"
 images="$name-images.tar.gz"
-scratch=$(mktemp -d /tmp/hosting-verify-release.XXXXXXXX)
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/hosting-verify-release.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 mapfile -t sums < "$assets/SHA256SUMS"
 [[ ${#sums[@]} == 2 && "${sums[0]:66}" == "$bundle" && "${sums[1]:66}" == "$images" ]]
@@ -24,6 +24,8 @@ mapfile -t sums < "$assets/SHA256SUMS"
 tar --same-permissions -xzf "$assets/$bundle" -C "$scratch"
 cd -- "$scratch/$name"
 [[ "$(cat version)" == "$tag" ]]
+[[ -f install-quadlet.sh && ! -L install-quadlet.sh && "$(stat -c %a install-quadlet.sh)" == 755 ]]
+bash -n install-quadlet.sh
 if [[ -n "$revision" ]]; then [[ "$(cat revision)" == "$revision" ]]; fi
 if [[ -n "$(find . \( -name .git -o -name '*.cs' -o -name '*.csproj' -o -name Dockerfile \) -print -quit)" ]]; then
     printf 'Unexpected checkout or application source in the bundle.\n' >&2

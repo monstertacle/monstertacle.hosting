@@ -20,7 +20,7 @@ fi
     "$(uname -sm)" == 'Linux x86_64' ]] || fail "Select one supported fixture mode on Linux x86-64."
 # Fixture credentials always live outside the extracted tree.
 bundle=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-scratch=$(mktemp -d /tmp/hosting-release.XXXXXXXX)
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/hosting-release.XXXXXXXX")
 project="hosting-release-${scratch##*.}"
 project=${project,,}
 export HOSTING_CONFIG_DIR="$scratch/config"
@@ -30,6 +30,7 @@ state_roles=(broker worker worker-secondary)
 started=false
 keycloak_started=false
 units=""
+production_installer=false
 # shellcheck source=deploy/smoke-config.sh
 source "$bundle/smoke-config.sh"
 # shellcheck source=deploy/release/fixture-config.sh
@@ -52,18 +53,29 @@ cleanup() {
         if [[ "$engine" == docker ]]; then
             "${compose[@]}" down --volumes >/dev/null 2>&1 || status=1
         else
-            for role in edge worker-secondary worker broker issuer; do
-                systemctl --user stop "$project-$role.service" >/dev/null 2>&1 || status=1
-            done
+            if [[ "$production_installer" == true ]]; then
+                if [[ -d "${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/$project-release" ]]; then
+                    systemctl --user stop "$project-issuer.service" >/dev/null 2>&1 || status=1
+                    bash "$bundle/install-quadlet.sh" retire "$project" "$scratch/retired-final" >/dev/null 2>&1 || status=1
+                fi
+            else
+                for role in edge worker-secondary worker broker issuer; do
+                    systemctl --user stop "$project-$role.service" >/dev/null 2>&1 || status=1
+                done
+            fi
             for role in "${state_roles[@]}"; do
-                systemctl --user stop "$project-$role-state-volume.service" >/dev/null 2>&1 || status=1
+                if [[ "$production_installer" == false ]]; then
+                    systemctl --user stop "$project-$role-state-volume.service" >/dev/null 2>&1 || status=1
+                fi
                 name=$(volume_name "$project" "$role")
                 if podman volume exists "$name"; then
                     podman volume rm "$name" >/dev/null 2>&1 || status=1
                 fi
             done
             for kind in private outbound; do
-                systemctl --user stop "$project-$kind-network.service" >/dev/null 2>&1 || status=1
+                if [[ "$production_installer" == false ]]; then
+                    systemctl --user stop "$project-$kind-network.service" >/dev/null 2>&1 || status=1
+                fi
                 name="systemd-$project-$kind"
                 if podman network exists "$name"; then
                     podman network rm "$name" >/dev/null 2>&1 || status=1
@@ -147,8 +159,22 @@ start_fixture() {
         [[ "$(podman info --format '{{.Host.Security.Rootless}}')" == true ]] || fail "Use rootless Podman."
         mkdir -p "${XDG_RUNTIME_DIR:?}/containers/systemd"
         units=$(mktemp -d "$XDG_RUNTIME_DIR/containers/systemd/$project.XXXXXXXX")
-        render_quadlet_files "$project" "$units" "$bundle/quadlet"
         render_quadlet_files "$project" "$units" "$bundle/fixture/quadlet"
+        if [[ -z "$enrollment" && "$model" == false ]]; then
+            mkdir -p "$scratch/site/broker.container.d"
+            printf '[Unit]\nRequires=%s-issuer.service\nAfter=%s-issuer.service\n' "$project" "$project" \
+                > "$scratch/site/broker.container.d/50-issuer.conf"
+            systemctl --user daemon-reload
+            local -a installer=(bash "$bundle/install-quadlet.sh")
+            local -a inputs=("$project" "$HOSTING_CONFIG_DIR" "$HOSTING_EDGE_PORT" "$scratch/site")
+            "${installer[@]}" check "${inputs[@]}"
+            started=true
+            production_installer=true
+            "${installer[@]}" install "${inputs[@]}"
+            "${installer[@]}" install "${inputs[@]}"
+            return
+        fi
+        render_quadlet_files "$project" "$units" "$bundle/quadlet"
         if [[ -n "$enrollment" ]]; then render_enrollment_dropins; fi
         if [[ "$model" == true ]]; then
             for role in worker worker-secondary; do
@@ -308,6 +334,13 @@ if [[ "$model" == true ]]; then
 else
     session=$(start_session 'release fixture')
     verify_session "$session" deterministic 'release fixture'
+    if [[ "$production_installer" == true ]]; then
+        systemctl --user stop "$project-issuer.service"
+        bash "$bundle/install-quadlet.sh" retire "$project" "$scratch/retired"
+        bash "$bundle/install-quadlet.sh" install "$project" "$HOSTING_CONFIG_DIR" "$HOSTING_EDGE_PORT" "$scratch/site"
+        verify_session "$session" deterministic 'release fixture'
+        printf 'The release installer recreated the instance and retained its session and artifacts.\n'
+    fi
 fi
 if [[ -n "$enrollment" ]]; then
     if ! verify_enrollment > "$scratch/enrollment.log" 2>&1; then
