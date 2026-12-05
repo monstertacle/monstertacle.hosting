@@ -24,10 +24,11 @@ if ($ValidateIdentityOnly) {
 $packageName = "$packageId.$version.nupkg"
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "hosting-tool-$([Guid]::NewGuid())"
 $feed = Join-Path $scratch 'feed'
-$manifest = Join-Path $scratch '.config'
 $originalPackages = $env:NUGET_PACKAGES
+$originalCliHome = $env:DOTNET_CLI_HOME
+$frameworks = @('net10.0', 'net11.0')
 
-New-Item -ItemType Directory -Path $feed, $manifest | Out-Null
+New-Item -ItemType Directory -Path $feed | Out-Null
 try {
     dotnet pack $project -c Release --no-restore -o $feed
     $packages = @(Get-ChildItem -LiteralPath $feed -Force)
@@ -52,11 +53,25 @@ try {
             $metadata.packageTypes.packageType.name -cne 'DotnetTool') {
             throw 'The nuspec does not match the expected tool identity.'
         }
+        $settings = @($archive.Entries |
+            Where-Object Name -CEQ 'DotnetToolSettings.xml' |
+            ForEach-Object FullName | Sort-Object)
+        $expectedSettings = $frameworks | ForEach-Object { "tools/$_/any/DotnetToolSettings.xml" }
+        if (Compare-Object $expectedSettings $settings -CaseSensitive) {
+            throw 'The package must contain tool entry points for exactly .NET 10 and .NET 11.'
+        }
+        foreach ($framework in $frameworks) {
+            foreach ($file in @("$packageId.dll", 'Monstertacle.Hosting.Contracts.dll', "$packageId.runtimeconfig.json")) {
+                if ($null -eq $archive.GetEntry("tools/$framework/any/$file")) {
+                    throw "The $framework tool is missing $file."
+                }
+            }
+        }
     } finally {
         $archive.Dispose()
     }
 
-    @{
+    $manifest = @{
         version = 1
         isRoot = $true
         tools = @{
@@ -65,22 +80,34 @@ try {
                 commands = @('monstertacle-hosting')
             }
         }
-    } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $manifest 'dotnet-tools.json')
+    } | ConvertTo-Json -Depth 5
     $feedXml = [Security.SecurityElement]::Escape($feed)
-    "<configuration><packageSources><clear/><add key=`"local`" value=`"$feedXml`" /></packageSources></configuration>" |
-        Set-Content (Join-Path $scratch 'NuGet.Config')
-    Copy-Item (Join-Path $PSScriptRoot '../global.json') $scratch
+    $nugetConfig = "<configuration><packageSources><clear/><add key=`"local`" value=`"$feedXml`" /></packageSources></configuration>"
+    $sdkConfigurations = @{
+        'net10.0' = '{"sdk":{"version":"10.0.100","rollForward":"latestFeature","allowPrerelease":false}}'
+        'net11.0' = Get-Content (Join-Path $PSScriptRoot '../global.json') -Raw
+    }
 
-    Push-Location $scratch
-    try {
-        $env:NUGET_PACKAGES = Join-Path $scratch 'packages'
-        dotnet tool restore --configfile NuGet.Config
-        $helpText = dotnet tool run monstertacle-hosting -- --help
-        if ($helpText -notlike '*monstertacle-hosting submit*status*lookup*') {
-            throw 'The restored tool did not provide the expected help.'
+    foreach ($framework in $frameworks) {
+        $consumer = Join-Path $scratch $framework
+        $config = Join-Path $consumer '.config'
+        New-Item -ItemType Directory -Path $config | Out-Null
+        $manifest | Set-Content (Join-Path $config 'dotnet-tools.json')
+        $nugetConfig | Set-Content (Join-Path $consumer 'NuGet.Config')
+        $sdkConfigurations[$framework] | Set-Content (Join-Path $consumer 'global.json')
+        Push-Location $consumer
+        try {
+            $env:NUGET_PACKAGES = Join-Path $consumer 'packages'
+            $env:DOTNET_CLI_HOME = Join-Path $consumer 'cli'
+            Write-Host "Restoring and running $packageName with $framework SDK."
+            dotnet tool restore --configfile NuGet.Config
+            $helpText = dotnet tool run monstertacle-hosting -- --help
+            if ($helpText -notlike '*monstertacle-hosting submit*status*lookup*') {
+                throw "The restored $framework tool did not provide the expected help."
+            }
+        } finally {
+            Pop-Location
         }
-    } finally {
-        Pop-Location
     }
 
     if ($PackageOutput) {
@@ -92,5 +119,6 @@ try {
     }
 } finally {
     $env:NUGET_PACKAGES = $originalPackages
+    $env:DOTNET_CLI_HOME = $originalCliHome
     Remove-Item -LiteralPath $scratch -Recurse -Force
 }

@@ -20,8 +20,9 @@ and result custody. Workers run registered execution plans.
 4. [Packaging and qualification](specs/004-deployment/spec.md)
 5. [GitHub Actions workload access](deploy/ci-workload/README.md)
 
-The repository uses .NET 11 (`net11.0` and `net11.0-windows` where applicable),
-C#, and shell or PowerShell. See the [constitution](.specify/memory/constitution.md).
+Hosted services use .NET 11 (`net11.0` and `net11.0-windows` where
+applicable). The [Hosting workload tool](https://www.nuget.org/packages/Monstertacle.Hosting.Tool/0.1.1)
+supports .NET 10 and .NET 11. See the [constitution](.specify/memory/constitution.md).
 
 ## Build and test
 
@@ -36,6 +37,9 @@ dotnet test --no-build -c Release
 
 The test suite covers admission, reconnect, worker coordination and result
 verification. Release qualification also exercises the packaged deployments.
+Install the .NET 10 SDK as well to run `pwsh tests/verify-tool-package.ps1`
+after restore. It packs the workload tool once and tests local tool restore
+and execution with both SDKs.
 
 ## Private broker API
 
