@@ -9,7 +9,7 @@ internal sealed class FixtureState(string directory)
 
     public void RestoreVersionFiveLayout()
     {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = DatabasePath }.ToString());
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = DatabasePath, Pooling = false }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "DROP TABLE job_delegations; PRAGMA user_version = 5;";

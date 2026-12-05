@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Monstertacle.Hosting.Contracts;
+using Monstertacle.Hosting.Security;
 using Access = Monstertacle.Hosting.Security.BrokerPolicy.Access;
 
 namespace Monstertacle.Hosting.ControlPlane;
@@ -9,10 +10,11 @@ internal sealed partial class SessionStore
     internal sealed record Disposition(DispositionOutcome Outcome, JobDelegation? State = null);
     internal enum DispositionOutcome { Ok, Missing, Conflict, Invalid, Capacity }
 
-    internal JobDelegation? Delegation(Access access, Guid sessionId, Guid jobId)
+    internal JobDelegation? Delegation(BrokerPolicy policy, Access caller, Guid sessionId, Guid jobId)
     {
         using var connection = Open();
         using var tx = connection.BeginTransaction(deferred: true);
+        if (CurrentAccess(policy, caller) is not { } access) return null;
         var handover = ReadHandover(connection, tx, access, sessionId, jobId);
         if (handover?.State is { Revision: 2, ChildLane: { } child } &&
             (!access.Allows(handover.Project, [child], "result") || !access.Allows(handover.Project, [child], "accept-result")))
@@ -20,10 +22,11 @@ internal sealed partial class SessionStore
         return handover?.State;
     }
 
-    internal Disposition Delegate(Access access, Guid sessionId, Guid jobId, DelegateJob request)
+    internal Disposition Delegate(BrokerPolicy policy, Access caller, Guid sessionId, Guid jobId, DelegateJob request)
     {
         using var connection = Open();
         using var tx = connection.BeginTransaction(deferred: false);
+        if (CurrentAccess(policy, caller) is not { } access) return new(DispositionOutcome.Missing);
         var handover = ReadHandover(connection, tx, access, sessionId, jobId);
         if (handover is null || !access.CanDelegate(handover.Project, handover.Lane, request.ChildLane))
             return new(DispositionOutcome.Missing);
@@ -58,12 +61,13 @@ internal sealed partial class SessionStore
             ChildLane = request.ChildLane, AdmissionMutationId = request.MutationId });
     }
 
-    internal Disposition AcceptDelegation(Access access, Guid sessionId, Guid jobId, AcceptDelegatedJob request)
+    internal Disposition AcceptDelegation(BrokerPolicy policy, Access caller, Guid sessionId, Guid jobId, AcceptDelegatedJob request)
     {
         if (request.ChildSessionId == Guid.Empty || request.MutationId == Guid.Empty || !ValidDigest(request.Sha256))
             return new(DispositionOutcome.Invalid);
         using var connection = Open();
         using var tx = connection.BeginTransaction(deferred: false);
+        if (CurrentAccess(policy, caller) is not { } access) return new(DispositionOutcome.Missing);
         var handover = ReadHandover(connection, tx, access, sessionId, jobId);
         if (handover is null) return new(DispositionOutcome.Missing);
         var state = handover.State;
@@ -86,6 +90,12 @@ internal sealed partial class SessionStore
         tx.Commit();
         return new(DispositionOutcome.Ok, state with { Revision = 2, AcceptanceMutationId = request.MutationId,
             AcceptedSha256 = request.Sha256 });
+    }
+
+    private static Access? CurrentAccess(BrokerPolicy policy, Access caller)
+    {
+        var current = policy.Resolve(caller.Identity);
+        return current?.Principal == caller.Principal ? current : null;
     }
 
     private static bool MutationUsed(SqliteConnection connection, SqliteTransaction tx, string principal,

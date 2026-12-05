@@ -14,7 +14,7 @@ Add the following project entry to the policy used by the edge and the broker. K
 }
 ```
 
-Grant the owning human principal `delegate`, `read` and `result` on the parent lane and `start` and `read` on the child lane. Grant `result` and `accept-result` on the child lane for acceptance. Ordinary session admission still requires its normal grants on every planned lane. Workload identities retain their restricted actions. Read grants and separate enrollment alone cannot create a child. Removing a route stops new admissions, previously queued claims and future dispatch authorizations. Work already authorized can have external effects. Use the existing cancellation and execution-evidence operations to investigate it.
+Grant the owning human principal `delegate`, `read` and `result` on the parent lane and `start` and `read` on the child lane. Grant `result` and `accept-result` on the child lane for acceptance. Ordinary session admission still requires its normal grants on every planned lane. Workload identities retain their restricted actions. Read grants and separate enrollment alone cannot create a child. The broker resolves current authority again after obtaining its write transaction. Removing a route stops new admissions, previously queued claims and future dispatch authorizations. Work already authorized can have external effects. Use the existing cancellation and execution-evidence operations to investigate it.
 
 ## Submit, recover and accept
 
