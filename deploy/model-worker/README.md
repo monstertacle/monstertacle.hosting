@@ -20,14 +20,34 @@ the file content, account identifiers, hostnames and addresses in private
 configuration. Credential rotation requires a worker restart.
 
 Apply `model-worker/compose.yaml` after the release bundle's `compose.yaml` to
-opt both workers in. For Quadlet, install the same `50-model.conf` under both
-`hosting-worker.container.d/` and `hosting-worker-secondary.container.d/` next
-to the installed units. To enable a single lane, apply the setting and outbound
-network only to its worker. The opt-in adds outbound connectivity but publishes
-no worker port. Apply an egress policy for the configured gateway and use the
-normal system certificate validation. Never allow a gateway to forward the
-bearer credential to an untrusted backend. Disable retries after dispatch at
-the gateway as well.
+opt both workers in. For a named Quadlet instance, run the following from the
+extracted bundle with the intended name, private configuration and port.
+Merge these files into the existing private drop-in directory if the
+instance already has other overrides.
+
+```bash
+instance=example
+port=28443
+config="$HOME/.config/monstertacle-hosting/$instance"
+dropins="$config/quadlet-overrides"
+umask 077
+for role in worker worker-secondary; do
+    install -d -m 0700 "$dropins/$role.container.d"
+    sed "s/^Network=hosting-outbound\.network$/Network=$instance-outbound.network/" \
+        model-worker/quadlet/50-model.conf > "$dropins/$role.container.d/50-model.conf"
+done
+bash install-quadlet.sh check "$instance" "$config" "$port" "$dropins"
+bash install-quadlet.sh install "$instance" "$config" "$port" "$dropins"
+```
+
+The generated outbound network carries the instance name. Enable one lane
+by applying the drop-in only to its worker. For changes to an existing
+deployment, follow the
+[release lifecycle](https://github.com/monstertacle/monstertacle.hosting/blob/main/deploy/lifecycle.md#back-up-and-recreate-a-release-instance)
+before applying changed units. The opt-in adds outbound connectivity without
+publishing a worker port. Apply an egress policy for the configured gateway
+and use system certificate validation. Keep bearer credentials inside the
+trusted gateway boundary and disable retries after dispatch there.
 
 ## Gateway protocol
 

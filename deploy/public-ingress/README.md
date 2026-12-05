@@ -1,5 +1,9 @@
 # Public HTTPS ingress on Linux
 
+Install the Hosting edge with the [release deployment guide](../release/README.md#production-installation)
+or the source templates. Keep the public socket closed while qualifying a
+new or restored release instance on loopback.
+
 A systemd system socket owns one dedicated IPv4 address on TCP 443. It passes
 accepted connections to an unprivileged `systemd-socket-proxyd` service, which
 forwards TCP to `127.0.0.1:28443`. Kestrel serves TLS from the chiseled edge

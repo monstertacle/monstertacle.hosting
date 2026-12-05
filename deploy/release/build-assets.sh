@@ -42,6 +42,8 @@ sed -e 's@/worker\([./:]\)@/worker-secondary\1@g' \
 cp "$bundle/quadlet/"hosting-worker{,-secondary}-state.volume
 
 cp "$repo/deploy/release/"{README.md,quickstart.sh,fixture-config.sh,fixture-enrollment.sh,fixture-keycloak.sh} "$bundle/"
+sed -i -E -e "s/^tag=deploy-v[0-9]+\.[0-9]+\.[0-9]+$/tag=$tag/" \
+    -e 's@\]\(\.\./(enrollment|keycloak|model-worker)/README\.md@](\1/README.md@g' "$bundle/README.md"
 install -m 0755 "$repo/deploy/release/install-quadlet.sh" "$bundle/"
 mkdir -p "$bundle/keycloak" "$bundle/enrollment/quadlet/"{hosting-broker.container.d,hosting-edge.container.d}
 reference_files=(
