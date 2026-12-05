@@ -30,7 +30,7 @@ internal sealed partial class SessionStore
         schema.ExecuteNonQuery();
     }
 
-    private sealed record Handover(string Project, string Lane, JobDelegation State, string? TaskDigest);
+    private sealed record Handover(string Project, string Lane, JobDelegation State, string? TaskDigest, string? OutputDigest);
 
     private static Handover? ReadHandover(SqliteConnection connection, SqliteTransaction tx, Access access,
         Guid sessionId, Guid jobId)
@@ -45,6 +45,7 @@ internal sealed partial class SessionStore
             return null;
 
         CheckArtifacts(connection, tx, result.Manifest);
+        var output = result.Manifest.Artifacts switch { [] => Sha256([]), [{ Name: "output" } file] => file.Sha256, _ => null };
         var state = new JobDelegation(1, sessionId, jobId, result.Sha256, 0);
         using var query = Command(connection, tx, """
             WITH child(id) AS (
@@ -52,15 +53,20 @@ internal sealed partial class SessionStore
                 UNION SELECT id FROM sessions WHERE delegated_from = $job
             )
             SELECT s.id, j.lane, d.admission_id, d.acceptance_id, d.accepted_sha256, s.payload_digest, d.parent_sha256,
-                   d.parent_job, s.delegated_from
+                   d.parent_job, s.delegated_from, m.mutation_id, m.followup_session,
+                   (SELECT id FROM sessions WHERE continued_from = d.parent_job),
+                   s.principal = d.principal AND s.principal = $principal AND s.project = d.project AND s.project = $project,
+                   d.continuation_mutation
             FROM child LEFT JOIN job_delegations d ON d.child_session = child.id
-            LEFT JOIN sessions s ON s.id = child.id LEFT JOIN jobs j ON j.session_id = s.id;
-            """, ("$job", jobId.ToString("D")));
+            LEFT JOIN sessions s ON s.id = child.id LEFT JOIN jobs j ON j.session_id = s.id
+            LEFT JOIN job_continuations m ON m.parent_job = d.parent_job;
+            """, ("$job", jobId.ToString("D")), ("$principal", access.Principal), ("$project", parent.Project));
         using var row = query.ExecuteReader();
-        if (!row.Read()) return new(parent.Project, job.Lane, state, null);
+        if (!row.Read()) return new(parent.Project, job.Lane, state, null, output);
         if (row.IsDBNull(7) || row.IsDBNull(8) || row.IsDBNull(1) ||
             row.GetString(7) != jobId.ToString("D") || row.GetString(7) != row.GetString(8))
             throw new InvalidDataException("The child session and its delegation disagree on their parent.");
+        VerifyContinuationLinks(row);
         var childLane = row.GetString(1);
         if (!access.CanDelegate(parent.Project, job.Lane, childLane)) return null;
         if (row.GetString(6) != result.Sha256)
@@ -71,8 +77,19 @@ internal sealed partial class SessionStore
             ChildSessionId = Guid.Parse(row.GetString(0)), ChildLane = childLane,
             AdmissionMutationId = Guid.Parse(row.GetString(2)),
             AcceptanceMutationId = row.IsDBNull(3) ? null : Guid.Parse(row.GetString(3)),
-            AcceptedSha256 = row.IsDBNull(4) ? null : row.GetString(4)
-        }, row.GetString(5));
+            AcceptedSha256 = row.IsDBNull(4) ? null : row.GetString(4),
+            ContinuationMutationId = row.IsDBNull(9) ? null : Guid.Parse(row.GetString(9)),
+            ContinuationSessionId = row.IsDBNull(10) ? null : Guid.Parse(row.GetString(10))
+        }, row.GetString(5), output);
+    }
+
+    private static void VerifyContinuationLinks(SqliteDataReader row)
+    {
+        bool mutationMatches = Equals(row.GetValue(9), row.GetValue(13));
+        bool sessionMatches = Equals(row.GetValue(10), row.GetValue(11));
+        bool acceptedWithFollowup = row.IsDBNull(9) || row.IsDBNull(3) == row.IsDBNull(10);
+        if (!row.GetBoolean(12) || !mutationMatches || !sessionMatches || !acceptedWithFollowup)
+            throw new InvalidDataException("The stored handover and its child or continuation disagree.");
     }
 
     private static void CheckArtifacts(SqliteConnection connection, SqliteTransaction tx, JobResultManifest manifest)
@@ -91,6 +108,9 @@ internal sealed partial class SessionStore
                from identity in person.Identities
                let access = new Access(person, identity, current.Projects)
                select new { person = person.Id, project = project.Id, issuer = identity.Issuer, subject = identity.Subject,
+                   acceptedChildren = (project.Delegations ?? []).Where(pair => pair.Parent == lane &&
+                       access.CanContinue(project.Id, lane, pair.Child) && access.Allows(project.Id, [pair.Child], "accept-result"))
+                       .Select(pair => pair.Child).ToArray(),
                    parents = (project.Delegations ?? []).Where(pair => pair.Child == lane &&
                        access.CanDelegate(project.Id, pair.Parent, lane)).Select(pair => pair.Parent).ToArray() };
     }

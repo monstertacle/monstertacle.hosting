@@ -1,13 +1,24 @@
+using System.Text.Json.Serialization;
+
 namespace Monstertacle.Hosting.Contracts;
 
 public static class WorkerContract
 {
     public const string Route = "/v1/worker";
+    public const string ContinuationHeader = "X-Monstertacle-Parent-Continuation";
 }
 
 public sealed record ClaimJob(Guid MutationId);
 
-public sealed record JobClaim(Guid JobId, Guid SessionId, Guid Fence, string Lane, string State, bool CancellationRequested);
+public sealed record ParentBinding(Guid JobId, Guid Fence, Guid ChildSessionId, string ChildSha256, string ParentOutputSha256)
+{
+    public static string Instruction(Guid child, string digest) => $"Acknowledge the accepted child result {child:D} with SHA-256 {digest}.";
+    [JsonIgnore] public string Acknowledgement => Instruction(ChildSessionId, ChildSha256);
+}
+
+public sealed record JobClaim(Guid JobId, Guid SessionId, Guid Fence, string Lane, string State, bool CancellationRequested,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ParentBinding? Parent = null);
 
 public sealed record JobDispatch(JobClaim Claim, string Project, string Task);
 

@@ -14,31 +14,33 @@ internal sealed class DelegationFixture : IAsyncDisposable
     internal JobClaim Parent { get; private set; } = null!;
     internal string Route => $"{Sessions}/{Parent.SessionId}/jobs/{Parent.JobId}/delegation";
 
-    internal async Task StartAsync(string parentState = "succeeded")
+    internal async Task StartAsync(string parentState = "succeeded", Func<Task<JobClaim>>? originalWorker = null)
     {
         SetPolicy();
         foreach (var lane in new[] { "primary", "secondary" }) Host.Certificates.RegisterWorker(lane);
         Owner = await Host.Broker.StartAsync("first");
         using var start = await Owner.PostAsJsonAsync(Sessions, new StartSession(Guid.NewGuid(), "demo", "handover"));
         var session = await ReadStatus(start);
-        Parent = await Complete("primary", parentState, "parent evidence");
+        Parent = originalWorker is null ? await Complete("primary", parentState, "parent evidence") : await originalWorker();
         await Complete("secondary", "succeeded", "sibling evidence");
         Assert.Equal(session.SessionId, Parent.SessionId);
     }
 
-    internal void SetPolicy(bool pair = true, bool delegateGrant = true, bool accept = true)
+    internal void SetPolicy(bool pair = true, bool delegateGrant = true, bool accept = true, bool continueParent = false, string projectName = "demo")
     {
         var grants = new[] { "start", "read", "result", "artifact", "cancel" };
         var actions = accept ? grants.Append("accept-result").ToArray() : grants;
+        var parent = delegateGrant ? [.. actions, "delegate"] : actions;
+        if (continueParent) parent = [.. parent, "continue-parent"];
         Host.Policy.Write(JsonSerializer.Serialize(new
         {
             version = 1,
-            projects = new[] { new { id = "demo", lanes = new[] { "primary", "secondary" },
+            projects = new[] { new { id = projectName, lanes = new[] { "primary", "secondary" },
                 delegations = pair ? [new { parent = "primary", child = "secondary" }] : Array.Empty<object>() } },
             people = new[] { "first", "second" }.Select(person => new { id = person,
                 identities = new[] { new { issuer = Issuer, subject = person } },
                 grants = new[] { "primary", "secondary" }.Select(lane =>
-                    new { project = "demo", lane, actions = lane == "primary" && delegateGrant ? [.. actions, "delegate"] : actions }) })
+                    new { project = projectName, lane, actions = lane == "primary" ? parent : actions }) })
         }));
     }
 

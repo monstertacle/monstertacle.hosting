@@ -11,11 +11,12 @@ internal sealed partial class SessionStore
 {
     private const string WorkerProjection = """
         SELECT j.id, j.session_id, j.fence, j.lane, j.state, j.cancel_requested,
-               s.project, s.task, s.principal, s.issuer, s.subject, j.execution_certainty, j.cancel_unsupported
+               s.project, s.task, s.principal, s.issuer, s.subject, j.execution_certainty, j.cancel_unsupported, s.continued_from, c.parent_job, c.parent_fence, c.child_session, c.child_sha256, c.parent_output
         FROM jobs j JOIN sessions s ON s.id = j.session_id
+        LEFT JOIN job_continuations c ON c.followup_session = s.id
         """;
 
-    public JobClaim? Claim(Worker worker, Guid mutation, BrokerPolicy policy)
+    public JobClaim? Claim(Worker worker, Guid mutation, BrokerPolicy policy, bool canContinue = false)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction(deferred: false);
@@ -24,7 +25,7 @@ internal sealed partial class SessionStore
             """, ("$worker", worker.Id), ("$lane", worker.Lane), ("$mutation", mutation.ToString("D")));
         if (existing is not null)
         {
-            return existing.Claim;
+            return existing.Claim.Parent is null || canContinue ? existing.Claim : null;
         }
 
         var current = policy.Read();
@@ -35,22 +36,30 @@ internal sealed partial class SessionStore
 
         var grants = ClaimGrants(policy, current, worker.Lane);
         using var candidate = Command(connection, transaction, """
-            SELECT j.id, j.session_id
+            SELECT j.id
             FROM jobs j JOIN sessions s ON s.id = j.session_id
+            LEFT JOIN job_continuations c ON c.followup_session = s.id
             LEFT JOIN job_delegations d ON d.child_session = s.id
             LEFT JOIN jobs parent ON parent.id = d.parent_job
+            LEFT JOIN job_delegations owner ON owner.parent_job = c.parent_job
+            LEFT JOIN jobs source ON source.id = c.parent_job
+            LEFT JOIN jobs delegated ON delegated.session_id = owner.child_session
             WHERE j.lane = $lane AND j.state = 'queued' AND j.cancel_requested = 0
               AND EXISTS (
                 SELECT 1 FROM json_each($grants) g
                 WHERE g.value ->> 'person' = s.principal AND g.value ->> 'project' = s.project
                   AND g.value ->> 'issuer' = s.issuer AND g.value ->> 'subject' = s.subject
+                  AND ((s.continued_from IS NULL AND c.parent_job IS NULL) OR
+                       ($capable AND s.continued_from = c.parent_job AND c.parent_worker = $worker AND source.worker_id = $worker
+                        AND source.fence = c.parent_fence AND source.lane = j.lane AND c.parent_lane = j.lane
+                        AND c.child_lane = delegated.lane AND owner.accepted_sha256 = c.child_sha256
+                        AND c.child_session = owner.child_session AND delegated.lane IN (SELECT value FROM json_each(g.value, '$.acceptedChildren'))))
                   AND ((d.parent_job IS NULL AND s.delegated_from IS NULL) OR
                        (d.parent_job = s.delegated_from AND parent.lane IN (SELECT value FROM json_each(g.value, '$.parents'))))
               )
             ORDER BY s.admitted_utc, j.id LIMIT 1;
-            """, ("$lane", worker.Lane), ("$grants", JsonSerializer.Serialize(grants)));
+            """, ("$lane", worker.Lane), ("$grants", JsonSerializer.Serialize(grants)), ("$capable", canContinue), ("$worker", worker.Id));
         Guid jobId;
-        Guid sessionId;
         using (var row = candidate.ExecuteReader())
         {
             if (!row.Read())
@@ -59,7 +68,6 @@ internal sealed partial class SessionStore
             }
 
             jobId = Guid.ParseExact(row.GetString(0), "D");
-            sessionId = Guid.ParseExact(row.GetString(1), "D");
         }
 
         var fence = Guid.NewGuid();
@@ -69,8 +77,9 @@ internal sealed partial class SessionStore
             """, ("$worker", worker.Id), ("$mutation", mutation.ToString("D")), ("$fence", fence.ToString("D")),
             ("$id", jobId.ToString("D")));
         claim.ExecuteNonQuery();
+        var claimed = FindClaim(connection, transaction, worker, jobId, fence)!.Claim;
         transaction.Commit();
-        return new(jobId, sessionId, fence, worker.Lane, "claimed", false);
+        return claimed;
     }
 
     public JobClaim? Observe(Worker worker, Guid jobId, Guid fence)
@@ -79,7 +88,7 @@ internal sealed partial class SessionStore
         return FindClaim(connection, null, worker, jobId, fence)?.Claim;
     }
 
-    public DispatchDecision AuthorizeDispatch(Worker worker, Guid jobId, Guid fence, BrokerPolicy policy)
+    public DispatchDecision AuthorizeDispatch(Worker worker, Guid jobId, Guid fence, BrokerPolicy policy, bool canContinue = false)
     {
         using var connection = Open();
         using var transaction = connection.BeginTransaction(deferred: false);
@@ -91,7 +100,8 @@ internal sealed partial class SessionStore
 
         var access = policy.Resolve(job.Identity);
         if (access is null || access.Principal != job.Principal || !access.Allows(job.Project, [worker.Lane], "start") ||
-            !CanDispatchDelegation(connection, transaction, access, job.Project, job.Claim.SessionId, worker.Lane))
+            !CanDispatchDelegation(connection, transaction, access, job.Project, job.Claim.SessionId, worker.Lane) ||
+            !CanDispatchContinuation(connection, transaction, access, job, worker, canContinue))
         {
             return new(DispatchOutcome.Denied);
         }
@@ -180,8 +190,12 @@ internal sealed partial class SessionStore
             return null;
         }
 
+        if (row.IsDBNull(13) != row.IsDBNull(14) || !row.IsDBNull(13) && row.GetString(13) != row.GetString(14))
+            throw new InvalidDataException("The continuation session lacks a matching mandate.");
+        ParentBinding? parent = row.IsDBNull(13) ? null : new(Guid.Parse(row.GetString(13)), Guid.Parse(row.GetString(15)),
+            Guid.Parse(row.GetString(16)), row.GetString(17), row.GetString(18));
         var claim = new JobClaim(Guid.ParseExact(row.GetString(0), "D"), Guid.ParseExact(row.GetString(1), "D"),
-            Guid.ParseExact(row.GetString(2), "D"), row.GetString(3), row.GetString(4), row.GetBoolean(5));
+            Guid.ParseExact(row.GetString(2), "D"), row.GetString(3), row.GetString(4), row.GetBoolean(5), parent);
         return new(claim, row.GetString(6), row.GetString(7), row.GetString(8), new(row.GetString(9), row.GetString(10)),
             row.IsDBNull(11) ? null : row.GetString(11), row.GetBoolean(12));
     }

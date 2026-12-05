@@ -41,7 +41,7 @@ internal sealed class BrokerHostFixture(string directory, FixturePolicy policy, 
         };
         foreach (var (lane, certificate) in certificates.Workers)
         {
-            settings[$"Broker:Workers:{lane}:Lane"] = lane;
+            settings[$"Broker:Workers:{lane}:Lane"] = certificates.WorkerLane(lane);
             settings[$"Broker:Workers:{lane}:CertificateSha256"] = certificate.GetCertHashString(HashAlgorithmName.SHA256);
         }
 

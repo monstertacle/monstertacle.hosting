@@ -19,7 +19,7 @@ internal static class WorkerEndpoints
                 return Results.BadRequest();
             }
 
-            var claim = store.Claim(CurrentWorker(context), request.MutationId, policy);
+            var claim = store.Claim(CurrentWorker(context), request.MutationId, policy, SupportsContinuation(context));
             return claim is null ? Results.NoContent() : Results.Ok(claim);
         });
         workers.MapGet("/jobs/{jobId:guid}/claims/{fence:guid}", (Guid jobId, Guid fence, HttpContext context,
@@ -27,7 +27,7 @@ internal static class WorkerEndpoints
                 ? Results.Ok(claim)
                 : Results.NotFound());
         workers.MapPost("/jobs/{jobId:guid}/claims/{fence:guid}/dispatch", (Guid jobId, Guid fence,
-            HttpContext context, SessionStore store) => store.AuthorizeDispatch(CurrentWorker(context), jobId, fence, policy) switch
+            HttpContext context, SessionStore store) => store.AuthorizeDispatch(CurrentWorker(context), jobId, fence, policy, SupportsContinuation(context)) switch
             {
                 { Outcome: SessionStore.DispatchOutcome.Authorized, Dispatch: var dispatch } => Results.Ok(dispatch),
                 { Outcome: SessionStore.DispatchOutcome.Denied } => Results.StatusCode(StatusCodes.Status403Forbidden),
@@ -60,6 +60,8 @@ internal static class WorkerEndpoints
                 _ => Results.NotFound()
             });
     }
+
+    private static bool SupportsContinuation(HttpContext context) => context.Request.Headers[WorkerContract.ContinuationHeader] == "1";
 
     private static Worker CurrentWorker(HttpContext context) => context.Features.Get<Worker>()!;
 }

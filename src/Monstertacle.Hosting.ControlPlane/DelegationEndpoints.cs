@@ -13,6 +13,8 @@ internal static class DelegationEndpoints
             store.Delegation(policy, Caller(context), sessionId, jobId) is { } state ? Results.Ok(state) : Results.NotFound());
         route.MapPost("", (Guid sessionId, Guid jobId, DelegateJob request, HttpContext context, SessionStore store) =>
             Respond(store.Delegate(policy, Caller(context), sessionId, jobId, request)));
+        route.MapPost("/continuation", (Guid sessionId, Guid jobId, RegisterParentContinuation request, HttpContext context, SessionStore store) =>
+            Respond(store.RegisterContinuation(policy, Caller(context), sessionId, jobId, request)));
         route.MapPost("/accept", (Guid sessionId, Guid jobId, AcceptDelegatedJob request, HttpContext context, SessionStore store) =>
             Respond(store.AcceptDelegation(policy, Caller(context), sessionId, jobId, request)));
     }
