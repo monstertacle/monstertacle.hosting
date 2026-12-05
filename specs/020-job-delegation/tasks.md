@@ -15,3 +15,5 @@ The ordinary Codemetr 0.5.0 guard covered 79 tracked C# files and 136 types with
 Review added a current-policy check inside the writer transaction. The 2 additional tests hold an independent SQLite writer, revoke the pair while the mutation is waiting, and verify that both child admission and acceptance retain the previous revision. The Windows matrix on the initial candidate found a pooled handle retained by the fixture simulating a historical database. The disposable direct SQLite connections now disable pooling, matching the broker.
 
 The reviewed candidate passed 51 Release tests with the authentic GitHub case skipped locally. Codemetr reported zero numeric violations in 80 files and 137 types. All 17 changed C# files were bound for each of the five SOLID analyses with zero compilation errors and zero violations.
+
+The handover digest is pinned independently in the delegation record. A subsequent recovery test introduces a mismatched pinned digest and verifies that reading, replaying admission and dispatching the already claimed worker all fail closed. The final local Release run passed 52 tests.

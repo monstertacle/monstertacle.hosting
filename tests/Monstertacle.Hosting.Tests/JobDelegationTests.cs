@@ -35,6 +35,24 @@ public sealed class JobDelegationTests
     }
 
     [Fact]
+    public async Task InconsistentStoredHandoverBlocksDispositionAndWorkerDispatch()
+    {
+        await using var test = new DelegationFixture();
+        await test.StartAsync();
+        var request = await test.Request();
+        await test.Admit(request);
+        using var worker = test.Host.Broker.ConnectWorker("secondary");
+        var claim = await Claim(worker, new(Guid.NewGuid()));
+        test.Host.State.MismatchStoredHandover(test.Parent.JobId);
+        using var read = await test.Owner.GetAsync(test.Route);
+        using var retry = await test.Owner.PostAsJsonAsync(test.Route, request);
+        using var dispatch = await worker.PostAsync(WorkerJobPath(claim) + "/dispatch", null);
+        Assert.Equal(HttpStatusCode.InternalServerError, read.StatusCode);
+        Assert.Equal(HttpStatusCode.InternalServerError, retry.StatusCode);
+        Assert.Equal(HttpStatusCode.InternalServerError, dispatch.StatusCode);
+    }
+
+    [Fact]
     public async Task FailedParentCannotDelegate()
     {
         await using var test = new DelegationFixture();

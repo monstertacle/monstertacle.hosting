@@ -12,6 +12,7 @@ internal sealed partial class SessionStore
         using var schema = Command(connection, transaction, """
             CREATE TABLE job_delegations (
                 parent_job TEXT PRIMARY KEY REFERENCES jobs(id),
+                parent_sha256 TEXT NOT NULL,
                 child_session TEXT NOT NULL UNIQUE REFERENCES sessions(id),
                 principal TEXT NOT NULL,
                 project TEXT NOT NULL,
@@ -44,7 +45,7 @@ internal sealed partial class SessionStore
         CheckArtifacts(connection, tx, result.Manifest);
         var state = new JobDelegation(1, sessionId, jobId, result.Sha256, 0);
         using var query = Command(connection, tx, """
-            SELECT d.child_session, j.lane, d.admission_id, d.acceptance_id, d.accepted_sha256, s.payload_digest
+            SELECT d.child_session, j.lane, d.admission_id, d.acceptance_id, d.accepted_sha256, s.payload_digest, d.parent_sha256
             FROM job_delegations d JOIN sessions s ON s.id = d.child_session
             JOIN jobs j ON j.session_id = s.id WHERE d.parent_job = $job;
             """, ("$job", jobId.ToString("D")));
@@ -52,6 +53,8 @@ internal sealed partial class SessionStore
         if (!row.Read()) return new(parent.Project, job.Lane, state, null);
         var childLane = row.GetString(1);
         if (!access.CanDelegate(parent.Project, job.Lane, childLane)) return null;
+        if (row.GetString(6) != result.Sha256)
+            throw new InvalidDataException("The stored parent handover no longer matches its delegation.");
         return new(parent.Project, job.Lane, state with
         {
             Revision = row.IsDBNull(3) ? 1 : 2,
@@ -86,9 +89,19 @@ internal sealed partial class SessionStore
         string project, Guid childSession, string childLane)
     {
         using var origin = Command(connection, tx, """
-            SELECT j.lane FROM job_delegations d JOIN jobs j ON j.id = d.parent_job
+            SELECT j.session_id, j.id FROM job_delegations d JOIN jobs j ON j.id = d.parent_job
             WHERE d.child_session = $child;
             """, ("$child", childSession.ToString("D")));
-        return origin.ExecuteScalar() is not string parentLane || access.CanDelegate(project, parentLane, childLane);
+        Guid parentSession;
+        Guid parentJob;
+        using (var row = origin.ExecuteReader())
+        {
+            if (!row.Read()) return true;
+            parentSession = Guid.Parse(row.GetString(0));
+            parentJob = Guid.Parse(row.GetString(1));
+        }
+        var handover = ReadHandover(connection, tx, access, parentSession, parentJob);
+        return handover?.Project == project && handover.State.ChildLane == childLane &&
+            handover.State.ChildSessionId == childSession;
     }
 }

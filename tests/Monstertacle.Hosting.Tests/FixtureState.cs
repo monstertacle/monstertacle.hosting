@@ -27,6 +27,18 @@ internal sealed class FixtureState(string directory)
         return (long)query.ExecuteScalar()! != 0;
     }
 
+    public void MismatchStoredHandover(Guid parent)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = DatabasePath, Pooling = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE job_delegations SET parent_sha256 = $digest WHERE parent_job = $job;";
+        command.Parameters.AddWithValue("$digest", new string('0', 64));
+        command.Parameters.AddWithValue("$job", parent.ToString("D"));
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
     public void CorruptArtifact(Guid jobId)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder

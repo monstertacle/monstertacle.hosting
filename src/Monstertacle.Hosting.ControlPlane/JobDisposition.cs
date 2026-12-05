@@ -51,10 +51,11 @@ internal sealed partial class SessionStore
         var admission = Admit(connection, tx, access, child, digest, [request.ChildLane]);
         if (admission.Session is not { } admitted) return new(DispositionOutcome.Capacity);
         using var link = Command(connection, tx, """
-            INSERT INTO job_delegations (parent_job, child_session, principal, project, admission_id)
-            VALUES ($job, $child, $principal, $project, $mutation);
+            INSERT INTO job_delegations (parent_job, parent_sha256, child_session, principal, project, admission_id)
+            VALUES ($job, $handover, $child, $principal, $project, $mutation);
             """, ("$job", jobId.ToString("D")), ("$child", admitted.SessionId.ToString("D")),
-            ("$principal", access.Principal), ("$project", handover.Project), ("$mutation", request.MutationId.ToString("D")));
+            ("$principal", access.Principal), ("$project", handover.Project), ("$mutation", request.MutationId.ToString("D")),
+            ("$handover", state.ParentSha256));
         link.ExecuteNonQuery();
         tx.Commit();
         return new(DispositionOutcome.Ok, state with { Revision = 1, ChildSessionId = admitted.SessionId,
