@@ -23,6 +23,7 @@ internal static class SessionEndpoints
             });
 
         sessions.MapPost("", Start);
+        DelegationEndpoints.Map(sessions, policy);
         sessions.MapGet("/{sessionId:guid}", (Guid sessionId, HttpContext context, SessionStore store) =>
             ReadStatus(store.Status(Caller(context), sessionId)));
         sessions.MapGet("/by-mutation/{project}/{mutationId:guid}", (string project, Guid mutationId,

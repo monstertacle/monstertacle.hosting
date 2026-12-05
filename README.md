@@ -210,6 +210,10 @@ accept a result. The broker validates current `read`, `result` and
 before returning a receipt, including on retry. Reading a result does not
 create an acceptance receipt.
 
+## Parent and child job disposition
+
+A project can enroll a source and destination lane for an explicit handover. Use the three job delegation MCP tools to select one child, recover its identity and accept its verified result at the parent revision. See [job delegation](docs/job-delegation.md) for grants, expected revisions and retry behavior.
+
 ## Deployment
 
 See the [deployment guide](deploy/README.md) for .NET 11 images, Docker Compose,

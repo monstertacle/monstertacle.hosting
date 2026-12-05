@@ -67,7 +67,7 @@ public static class McpApplication
             })
             .RemoveAllLoggers();
         builder.Services.AddScoped<BrokerSessionClient>();
-        builder.Services.AddMonstertacleMcp().WithTools<SessionTools>();
+        builder.Services.AddMonstertacleMcp().WithTools<SessionTools>().WithTools<DelegationTools>();
 
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 128 * 1024);
         var app = builder.Build();

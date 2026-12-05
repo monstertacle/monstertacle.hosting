@@ -46,6 +46,7 @@ internal sealed partial class SessionStore
         var schemaVersion = (long)version.ExecuteScalar()!;
         switch (schemaVersion)
         {
+            case 6L:
             case 5L:
             case 4L:
             case 3L:
@@ -155,6 +156,11 @@ internal sealed partial class SessionStore
             upgrade.ExecuteNonQuery();
         }
 
+        if (schemaVersion < 6L)
+        {
+            AddDelegationSchema(connection, transaction);
+        }
+
         transaction.Commit();
     }
 
@@ -188,6 +194,14 @@ internal sealed partial class SessionStore
             return new(AdmissionOutcome.Denied);
         }
 
+        var admission = Admit(connection, transaction, access, request, digest, plan);
+        transaction.Commit();
+        return admission;
+    }
+
+    private Admission Admit(SqliteConnection connection, SqliteTransaction transaction, Access access,
+        StartSession request, string digest, IReadOnlyList<string> plan)
+    {
         using (var queue = Command(connection, transaction, """
             SELECT COUNT(*) FROM sessions AS s
             WHERE s.project = $project AND EXISTS (
@@ -226,7 +240,6 @@ internal sealed partial class SessionStore
             insert.ExecuteNonQuery();
         }
 
-        transaction.Commit();
         return new(AdmissionOutcome.Created, ProjectStatus(new(id, request.Project, admitted, digest, [.. jobs])));
     }
 

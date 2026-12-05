@@ -33,18 +33,19 @@ internal sealed partial class SessionStore
             return null;
         }
 
-        var grants = policy.Claimants(current).SelectMany(person => person.Grants
-            .Where(grant => grant.Lane == worker.Lane && grant.Actions.Contains("start", StringComparer.Ordinal))
-            .SelectMany(grant => person.Identities.Select(identity =>
-                new { person = person.Id, project = grant.Project, issuer = identity.Issuer, subject = identity.Subject })));
+        var grants = ClaimGrants(policy, current, worker.Lane);
         using var candidate = Command(connection, transaction, """
             SELECT j.id, j.session_id
             FROM jobs j JOIN sessions s ON s.id = j.session_id
+            LEFT JOIN job_delegations d ON d.child_session = s.id
+            LEFT JOIN jobs parent ON parent.id = d.parent_job
             WHERE j.lane = $lane AND j.state = 'queued' AND j.cancel_requested = 0
               AND EXISTS (
                 SELECT 1 FROM json_each($grants) g
                 WHERE g.value ->> 'person' = s.principal AND g.value ->> 'project' = s.project
                   AND g.value ->> 'issuer' = s.issuer AND g.value ->> 'subject' = s.subject
+                  AND ((d.parent_job IS NULL AND s.delegated_from IS NULL) OR
+                       (d.parent_job = s.delegated_from AND parent.lane IN (SELECT value FROM json_each(g.value, '$.parents'))))
               )
             ORDER BY s.admitted_utc, j.id LIMIT 1;
             """, ("$lane", worker.Lane), ("$grants", JsonSerializer.Serialize(grants)));
@@ -89,7 +90,8 @@ internal sealed partial class SessionStore
         }
 
         var access = policy.Resolve(job.Identity);
-        if (access is null || access.Principal != job.Principal || !access.Allows(job.Project, [worker.Lane], "start"))
+        if (access is null || access.Principal != job.Principal || !access.Allows(job.Project, [worker.Lane], "start") ||
+            !CanDispatchDelegation(connection, transaction, access, job.Project, job.Claim.SessionId, worker.Lane))
         {
             return new(DispatchOutcome.Denied);
         }

@@ -126,7 +126,10 @@ internal sealed class BrokerPolicy(IConfiguration configuration, string? workloa
     private static bool ValidProject(Project? project) =>
         project is not null && ValidName(project.Id) &&
         project.Lanes is { Length: > 0 and <= 8 } &&
-        project.Lanes.All(ValidName) && Unique(project.Lanes);
+        project.Lanes.All(ValidName) && Unique(project.Lanes) &&
+        (project.Delegations is null || project.Delegations.All(pair => pair is not null &&
+            pair.Parent != pair.Child && project.Lanes.Contains(pair.Parent) && project.Lanes.Contains(pair.Child)) &&
+            Unique(project.Delegations));
 
     private static bool ValidWorkload(Workload workload, Dictionary<string, Project> projects) =>
         ValidName(workload.Id) && ValidIdentity(workload.Identity) && workload.ExpiresUtc != default &&
@@ -155,18 +158,27 @@ internal sealed class BrokerPolicy(IConfiguration configuration, string? workloa
         return values.All(seen.Add);
     }
 
-    private static bool IsKnownAction(string? action) => action is "start" or "read" or "cancel" or "result" or "artifact" or "accept-result";
+    private static bool IsKnownAction(string? action) => action is "start" or "read" or "cancel" or "result" or "artifact" or "accept-result" or "delegate";
 
     internal sealed record Policy(int Version, Person[] People, Project[] Projects, Workload? Workload);
     internal sealed record Workload(string Id, Identity Identity, DateTimeOffset ExpiresUtc, string Project, Grant[] Grants);
     internal sealed record Identity(string? Issuer, string? Subject);
     internal sealed record Person(string Id, Identity[] Identities, Grant[] Grants);
     internal sealed record Grant(string Project, string Lane, string[] Actions);
-    internal sealed record Project(string Id, string[] Lanes);
+    internal sealed record LanePair(string Parent, string Child);
+    internal sealed record Project(string Id, string[] Lanes,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LanePair[]? Delegations = null);
 
     internal sealed record Access(Person Person, Identity Identity, IReadOnlyList<Project> Projects)
     {
         public string Principal => Person.Id;
+
+        public bool CanCoordinate(string project, string parent) =>
+            Allows(project, [parent], "delegate") && Allows(project, [parent], "read") && Allows(project, [parent], "result");
+
+        public bool CanDelegate(string project, string parent, string child) =>
+            CanCoordinate(project, parent) && Allows(project, [child], "start") && Allows(project, [child], "read") &&
+            Projects.SingleOrDefault(item => item.Id == project)?.Delegations?.Contains(new(parent, child)) == true;
 
         public string[]? Plan(string project) =>
             Projects.SingleOrDefault(item => string.Equals(item.Id, project, StringComparison.Ordinal))?.Lanes;
