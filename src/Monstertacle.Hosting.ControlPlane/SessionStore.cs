@@ -46,6 +46,7 @@ internal sealed partial class SessionStore
         var schemaVersion = (long)version.ExecuteScalar()!;
         switch (schemaVersion)
         {
+            case 8L:
             case 7L:
             case 6L:
             case 5L:
@@ -162,6 +163,8 @@ internal sealed partial class SessionStore
             AddDelegationSchema(connection, transaction);
         }
         if (schemaVersion < 7L) AddContinuationSchema(connection, transaction);
+        if (schemaVersion < 8L) AddDecisionSchema(connection, transaction);
+        VerifyDecisionSchema(connection, transaction);
 
         transaction.Commit();
     }

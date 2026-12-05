@@ -24,6 +24,10 @@ internal static class SessionEndpoints
 
         sessions.MapPost("", Start);
         DelegationEndpoints.Map(sessions, policy);
+        sessions.MapGet("/decisions/{project}/{parentLane}/{childLane}", (string project, string parentLane, string childLane,
+            Guid? after, HttpContext context, SessionStore store) =>
+            store.Decisions(policy, Caller(context), project, parentLane, childLane, after) is { } page
+                ? Results.Ok(page) : Results.NotFound());
         sessions.MapGet("/{sessionId:guid}", (Guid sessionId, HttpContext context, SessionStore store) =>
             ReadStatus(store.Status(Caller(context), sessionId)));
         sessions.MapGet("/by-mutation/{project}/{mutationId:guid}", (string project, Guid mutationId,

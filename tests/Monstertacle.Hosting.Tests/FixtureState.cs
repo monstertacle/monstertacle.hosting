@@ -13,6 +13,8 @@ internal sealed class FixtureState(string directory)
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
+            DROP TRIGGER record_child_failure;
+            DROP TABLE decision_events;
             DROP TABLE job_continuations;
             DROP INDEX sessions_by_continuation;
             ALTER TABLE sessions DROP COLUMN continued_from;

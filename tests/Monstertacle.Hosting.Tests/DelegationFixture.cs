@@ -26,9 +26,10 @@ internal sealed class DelegationFixture : IAsyncDisposable
         Assert.Equal(session.SessionId, Parent.SessionId);
     }
 
-    internal void SetPolicy(bool pair = true, bool delegateGrant = true, bool accept = true, bool continueParent = false, string projectName = "demo")
+    internal void SetPolicy(bool pair = true, bool delegateGrant = true, bool accept = true, bool continueParent = false, string projectName = "demo", bool decisionFeed = false, bool alias = false)
     {
         var grants = new[] { "start", "read", "result", "artifact", "cancel" };
+        if (decisionFeed) grants = [.. grants, "decision-feed"];
         var actions = accept ? grants.Append("accept-result").ToArray() : grants;
         var parent = delegateGrant ? [.. actions, "delegate"] : actions;
         if (continueParent) parent = [.. parent, "continue-parent"];
@@ -38,7 +39,7 @@ internal sealed class DelegationFixture : IAsyncDisposable
             projects = new[] { new { id = projectName, lanes = new[] { "primary", "secondary" },
                 delegations = pair ? [new { parent = "primary", child = "secondary" }] : Array.Empty<object>() } },
             people = new[] { "first", "second" }.Select(person => new { id = person,
-                identities = new[] { new { issuer = Issuer, subject = person } },
+                identities = (alias && person == "first" ? new[] { person, "alias" } : [person]).Select(subject => new { issuer = Issuer, subject }),
                 grants = new[] { "primary", "secondary" }.Select(lane =>
                     new { project = projectName, lane, actions = lane == "primary" ? parent : actions }) })
         }));

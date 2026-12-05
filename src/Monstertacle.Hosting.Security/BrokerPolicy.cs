@@ -158,7 +158,7 @@ internal sealed class BrokerPolicy(IConfiguration configuration, string? workloa
         return values.All(seen.Add);
     }
 
-    private static bool IsKnownAction(string? action) => action is "start" or "read" or "cancel" or "result" or "artifact" or "accept-result" or "delegate" or "continue-parent";
+    private static bool IsKnownAction(string? action) => action is "start" or "read" or "cancel" or "result" or "artifact" or "accept-result" or "delegate" or "continue-parent" or "decision-feed";
 
     internal sealed record Policy(int Version, Person[] People, Project[] Projects, Workload? Workload);
     internal sealed record Workload(string Id, Identity Identity, DateTimeOffset ExpiresUtc, string Project, Grant[] Grants);
@@ -172,6 +172,10 @@ internal sealed class BrokerPolicy(IConfiguration configuration, string? workloa
     internal sealed record Access(Person Person, Identity Identity, IReadOnlyList<Project> Projects)
     {
         public string Principal => Person.Id;
+
+        public bool CanReadDecisions(string project, string parent, string child) =>
+            Allows(project, [parent, child], "read") && Allows(project, [parent, child], "decision-feed") &&
+            Projects.SingleOrDefault(item => item.Id == project)?.Delegations?.Contains(new(parent, child)) == true;
 
         public bool CanCoordinate(string project, string parent) =>
             Allows(project, [parent], "delegate") && Allows(project, [parent], "read") && Allows(project, [parent], "result");
