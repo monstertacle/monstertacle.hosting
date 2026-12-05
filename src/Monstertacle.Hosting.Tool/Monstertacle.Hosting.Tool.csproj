@@ -1,15 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework />
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>monstertacle-hosting</ToolCommandName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Authors>Alexander Bleissem</Authors>
     <Description>Submit and recover Hosting MCP sessions from GitHub Actions.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/monstertacle/monstertacle.hosting</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
     <ProjectReference Include="../Monstertacle.Hosting.Contracts/Monstertacle.Hosting.Contracts.csproj" />

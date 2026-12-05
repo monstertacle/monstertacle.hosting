@@ -5,6 +5,9 @@
 - [x] T003 Add `.github/workflows/nuget-release.yml` with verify, login-only and release dispatch modes.
 - [x] T004 Validate package identity, isolated installation and workflow guards.
 - [x] T005 Verify exact PR and merged CI, run verify and login-only on merged main, and record evidence.
+- [x] T006 Build the workload tool and shared contracts for .NET 10 and .NET 11.
+- [x] T007 Validate both SDKs in the package verifier and pin the release in the workload guide.
+- [ ] T008 Qualify canonical main, publish `0.1.1` and verify the signed public package.
 
 ## Acceptance evidence
 

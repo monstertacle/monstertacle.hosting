@@ -73,11 +73,13 @@ disable the corresponding STS binding. Provision new access with a new subject
 and workload ID. Policy revocation denies new requests and worker dispatch
 authorizations, including retries with previously issued tokens.
 
-Pack a reviewed source revision with
-`dotnet pack src/Monstertacle.Hosting.Tool -c Release` and publish its package to
-an operator-controlled HTTPS package feed accessible from the runner. The
-example installs version `0.1.0` from that feed as a local tool. Set these
-GitHub variables:
+The example installs the published
+[Monstertacle.Hosting.Tool 0.1.1](https://www.nuget.org/packages/Monstertacle.Hosting.Tool/0.1.1)
+as a pinned local tool. The package supports .NET 10 and .NET 11. The
+example selects the .NET 11 SDK. A .NET 10 runner can select `10.0.x`
+in the SDK setup step and use the same package version. Set
+`HOSTING_TOOL_SOURCE` to NuGet.org or a trusted HTTPS mirror of the release.
+Set the following GitHub variables.
 
 | Variable | Example |
 | --- | --- |
@@ -87,7 +89,7 @@ GitHub variables:
 | `HOSTING_ASSERTION_AUDIENCE` | `urn:example:hosting:ci-exchange` |
 | `HOSTING_SCOPE` | `ci-sessions` |
 | `HOSTING_PROJECT` | `demo` |
-| `HOSTING_TOOL_SOURCE` | `https://packages.example/v3/index.json` |
+| `HOSTING_TOOL_SOURCE` | `https://api.nuget.org/v3/index.json` |
 
 Submit with a stable UUID and reuse that UUID with the same task on retry.
 Use `lookup` with that UUID if the first response is lost. The workflow

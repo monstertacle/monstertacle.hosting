@@ -3,9 +3,11 @@
 ## I. Public dependencies and platform baseline
 
 Host and test projects target .NET 11 exclusively (`net11.0` and
-`net11.0-windows` where required). Use C#, shell or PowerShell for development
-and verification. Python is excluded from product and development tooling.
-Build from a public checkout using versioned public dependencies.
+`net11.0-windows` where required). The published CI workload tool and the
+shared contracts it consumes target .NET 10 and .NET 11. Use C#, shell or
+PowerShell for development and verification. Python is excluded from product
+and development tooling. Build from a public checkout using versioned public
+dependencies.
 
 ## II. Authority and custody
 
@@ -55,3 +57,6 @@ approved amendment in Git with its rationale and applicability.
 The 2026-11-22 amendment applies to all contributions to this public repository.
 It adds pre-commit verification to reduce accidental disclosure and leaves
 runtime contracts unchanged. See [the rollout plan](../../specs/011-staged-secret-protection/plan.md).
+
+The dual-runtime tool release extends the client baseline so workflows can use
+either SDK. See [the tool release plan](../../specs/006-nuget-tool-release/plan.md).

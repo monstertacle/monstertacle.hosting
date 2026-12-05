@@ -43,7 +43,7 @@ jobs:
           '<configuration><packageSources><clear/><add key="hosting" value="' + $source + '"/></packageSources></configuration>' |
               Set-Content NuGet.Config
           dotnet new tool-manifest
-          dotnet tool install --local Monstertacle.Hosting.Tool --version 0.1.0 --configfile NuGet.Config
+          dotnet tool install --local Monstertacle.Hosting.Tool --version 0.1.1 --configfile NuGet.Config
       - name: Submit and read the session
         shell: bash
         run: |

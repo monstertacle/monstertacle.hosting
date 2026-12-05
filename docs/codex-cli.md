@@ -84,7 +84,8 @@ to verify your identity, session ownership and grants.
 ## CI workloads
 
 The published `Monstertacle.Hosting.Tool` .NET tool is used for the separate
-GitHub Actions workload flow. It exchanges a GitHub OIDC assertion and uses a
+GitHub Actions workload flow. Version `0.1.1` supports .NET 10 and .NET 11.
+It exchanges a GitHub OIDC assertion and uses a
 workload policy scoped to the admitted workload. Corporate OAuth through
 Codex uses a person identity and its own project grants. CI scope is
 intentionally distinct and the workload grant leaves human access unchanged.
