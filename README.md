@@ -213,6 +213,7 @@ create an acceptance receipt.
 ## Parent and child job disposition
 
 A project can enroll a source and destination lane for an explicit handover. Use the job delegation MCP tools to select one child, recover its identity, and accept its verified result at the parent revision. An owner may register one acknowledgement in the original hosted parent session before acceptance. See [job delegation](docs/job-delegation.md) for grants, expected revisions and retry behavior.
+Controllers with read-only grants can page [observed delegated child failures](docs/project-decisions.md) for one project and enrolled lane pair.
 
 ## Deployment
 

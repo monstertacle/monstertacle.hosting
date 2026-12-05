@@ -48,7 +48,7 @@ Run the same command for the first person and each additional person. Select
 bash enrollment/enroll.sh docker "$HOSTING_CONFIG_DIR" ./private-request.json
 ```
 
-Supported actions are `start`, `read`, `cancel`, `result`, `artifact`, `delegate`, `continue-parent`, and
+Supported actions are `start`, `read`, `cancel`, `result`, `artifact`, `delegate`, `continue-parent`, `decision-feed`, and
 `accept-result`. Starting a session requires `start` on every lane in the
 project's plan. Repeat the exact assignment safely. A different identity under
 the same ID, a different ID for the same identity, or different active grants
