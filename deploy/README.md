@@ -1,5 +1,10 @@
 # Deploy Monstertacle Hosting
 
+For an installation from published images, start with the
+[release deployment guide](release/README.md). It covers the production Quadlet
+installer and the separate disposable quickstart. The examples below build the
+images from a recursive source checkout.
+
 The Linux image has three build targets for .NET 11. Each uses the Ubuntu
 26.04 chiseled extra ASP.NET Core runtime, which includes ICU, time-zone
 data and system CA roots. The broker and worker
@@ -26,9 +31,6 @@ IPv4 TCP socket and OAuth activation checks.
 
 See the [lifecycle runbook](lifecycle.md) for certificate replacement,
 coordinated stopped backup and restore, cutover and rollback.
-
-For the source-free Linux release and disposable two-worker quickstart, see
-the [deployment bundle guide](release/README.md).
 
 ## Configuration
 

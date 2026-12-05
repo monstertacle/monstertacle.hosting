@@ -24,6 +24,12 @@ mapfile -t sums < "$assets/SHA256SUMS"
 tar --same-permissions -xzf "$assets/$bundle" -C "$scratch"
 cd -- "$scratch/$name"
 [[ "$(cat version)" == "$tag" ]]
+grep -Fxq "tag=$tag" README.md
+for guide in enrollment keycloak model-worker; do
+    test -f "$guide/README.md"
+    grep -Fq "]($guide/README.md" README.md
+    if grep -Fq "](../$guide/README.md" README.md; then exit 1; fi
+done
 [[ -f install-quadlet.sh && ! -L install-quadlet.sh && "$(stat -c %a install-quadlet.sh)" == 755 ]]
 bash -n install-quadlet.sh
 if [[ -n "$revision" ]]; then [[ "$(cat revision)" == "$revision" ]]; fi

@@ -19,11 +19,32 @@ containers. For example, use mode `0755` on the policy directory and `0444` on
 the file under the private configuration directory.
 
 With Compose, add `-f enrollment/compose.yaml` after `-f compose.yaml`.
-With Quadlet, put the two `.container.d` directories under the same user
-configuration directory as the corresponding units. Run
-`systemctl --user daemon-reload` and restart the broker and edge when first
-switching the policy mount. Both services then open the current policy on each
-read, so enrollment requires no restart.
+For a named Quadlet instance, run the following from the extracted bundle.
+Set `config` to the instance's absolute configuration directory and use its
+actual name and loopback port. Merge these files into the existing private
+drop-in directory if the instance already has other overrides.
+
+```bash
+instance=example
+port=28443
+config="$HOME/.config/monstertacle-hosting/$instance"
+dropins="$config/quadlet-overrides"
+umask 077
+for role in broker edge; do
+    install -d -m 0700 "$dropins/$role.container.d"
+    sed "s@%h/\.config/monstertacle-hosting/policy@$config/policy@" \
+        "enrollment/quadlet/hosting-$role.container.d/50-enrollment.conf" \
+        > "$dropins/$role.container.d/50-enrollment.conf"
+done
+bash install-quadlet.sh check "$instance" "$config" "$port" "$dropins"
+bash install-quadlet.sh install "$instance" "$config" "$port" "$dropins"
+```
+
+For an existing release installation, follow the
+[release lifecycle](https://github.com/monstertacle/monstertacle.hosting/blob/main/deploy/lifecycle.md#back-up-and-recreate-a-release-instance)
+before applying changed units. Once both processes mount the shared policy,
+enrollment updates the document atomically and takes effect on subsequent
+reads without restarting the services.
 
 ## Enroll or revoke
 
@@ -49,7 +70,7 @@ bash enrollment/enroll.sh docker "$HOSTING_CONFIG_DIR" ./private-request.json
 ```
 
 Supported actions are `start`, `read`, `cancel`, `result`, `artifact`, `delegate`, `continue-parent`, `decision-feed`, and
-`accept-result`. Starting a session requires `start` on every lane in the
+`accept-result`. Starting a session requires `start` and `read` on every lane in the
 project's plan. Repeat the exact assignment safely. A different identity under
 the same ID, a different ID for the same identity, or different active grants
 fails with the current policy intact.

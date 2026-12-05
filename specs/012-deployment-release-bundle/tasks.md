@@ -9,8 +9,8 @@
 - [x] T007 Verify main, publish the deployment release and prove anonymous asset download plus source-free execution.
 - [x] T008 Record measured local, hosted and public release evidence.
 - [x] T009 Package the production Quadlet installer and document its private inputs and retirement contract.
-- [ ] T010 Qualify installation on empty volumes, an identical retry and scoped retirement through the source-free release fixture.
-- [ ] T011 Publish the verified release and recreate the production installation using its public bundle and private operator inputs.
+- [x] T010 Qualify installation on empty volumes, an identical retry and scoped retirement through the source-free release fixture. See the [v0.8.0 release qualification](https://github.com/monstertacle/monstertacle.hosting/actions/runs/47575045710).
+- [x] T011 Publish the [verified release](https://github.com/monstertacle/monstertacle.hosting/releases/tag/deploy-v0.8.0) and recreate the production installation using its public bundle and private operator inputs. The operator verified matching database digests and recovered results. Deployment details and evidence stay in the private operator runbook.
 
 ## Next deployment stage · Separate authorization
 

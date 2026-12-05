@@ -4,7 +4,15 @@ Monstertacle Hosting is a .NET 11 control plane and worker host for durable
 sessions accessed over MCP Streamable HTTP. The control plane owns admission
 and result custody. Workers run registered execution plans.
 
-## Delivery order
+## Get started
+
+- [Install a verified release](deploy/release/README.md) with rootless Podman
+  Quadlet or Docker Compose.
+- [Connect Codex, OpenCode or Pi](#mcp-streamable-http) to an existing HTTPS
+  deployment.
+- [Operate and recover a deployment](deploy/lifecycle.md) with persistent state.
+
+## Architecture specifications
 
 1. [Identity, admission and reconnect](specs/001-sessions/spec.md)
 2. [Worker coordination and cancellation](specs/002-coordination/spec.md)
@@ -26,9 +34,8 @@ dotnet build --no-restore -c Release
 dotnet test --no-build -c Release
 ```
 
-The initial solution includes the three host entry points and version 1
-admission contract. The current contract tests exercise input limits and repeatable
-payload digests. Service admission and reconnect are tracked in the feature plans.
+The test suite covers admission, reconnect, worker coordination and result
+verification. Release qualification also exercises the packaged deployments.
 
 ## Private broker API
 
@@ -77,8 +84,8 @@ independent session ownership.
 - `GET /v1/sessions?project=demo&limit=20` lists authorized sessions. Pass the
   returned `nextAfter` as `after` to continue.
 
-The broker initially persists jobs in the queued state. Runtime dispatch
-remains tracked in the feature plans.
+The broker initially persists jobs in the queued state. A worker claims and
+dispatches a job under the durable claim protocol described below.
 
 ### Worker claims and cancellation
 
@@ -217,8 +224,9 @@ Controllers with read-only grants can page [observed delegated child failures](d
 
 ## Deployment
 
-See the [deployment guide](deploy/README.md) for .NET 11 images, Docker Compose,
-rootless Podman Quadlet, and the separate live acceptance procedure.
+Use the [release deployment guide](deploy/release/README.md) to start from
+versioned images and the documented private inputs. The
+[source deployment guide](deploy/README.md) covers builds from a checkout.
 
 ## Contributing
 

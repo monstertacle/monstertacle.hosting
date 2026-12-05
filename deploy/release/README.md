@@ -2,19 +2,20 @@
 
 The bundle supports Linux x86-64 with Docker Engine 28 or later and Compose
 v2 or later, or Podman 5.4 or later with rootless Quadlet, user namespaces and
-an active systemd user manager. The quickstart also needs Bash, GNU coreutils,
-GNU tar, gzip, curl, jq, OpenSSL 3, and the host CA bundle at
-`/etc/ssl/certs/ca-certificates.crt`.
+an active systemd user manager. Use Bash, GNU coreutils, GNU tar, gzip, curl,
+jq, and OpenSSL 3. The quickstart uses the host CA bundle at
+`/etc/ssl/certs/ca-certificates.crt`. The Quadlet installer also uses
+`flock`, `diff`, and the user manager's `XDG_RUNTIME_DIR`.
 
 ## Download and verify
 
 Choose a `deploy-vX.Y.Z` tag from the
 [GitHub releases page](https://github.com/monstertacle/monstertacle.hosting/releases).
-Run the following in an empty directory. Replace the example tag when
-installing a different version.
+Run the following in an empty directory. The production Quadlet installer
+first shipped in `deploy-v0.8.0`.
 
 ```bash
-tag=deploy-v0.1.0
+tag=deploy-v0.8.1
 name="monstertacle-hosting-$tag-linux-amd64"
 base="https://github.com/monstertacle/monstertacle.hosting/releases/download/$tag"
 for asset in SHA256SUMS "$name-bundle.tar.gz" "$name-images.tar.gz"; do
@@ -27,8 +28,13 @@ sha256sum --strict --check SHA256SUMS && tar --same-permissions -xzf "$name-bund
 The checksums cover the deployment files and the image archive.
 `revision` identifies the source commit and `image-ids.tsv` records the
 exact image IDs. The archive contains the three ASP.NET Core 11 chiseled
-service images and a Kestrel fixture image. Run one of the following
-sequences from the directory where you downloaded the assets.
+service images and a Kestrel fixture image.
+
+## Disposable quickstart
+
+Run one of the following sequences from the download directory to exercise
+both worker lanes with synthetic identities and temporary state. For a
+persistent deployment, use the [production installation](#production-installation).
 
 ### Docker Compose
 
@@ -57,7 +63,7 @@ It removes the uniquely named fixture containers, networks, state volumes,
 Quadlet units and private files when it exits. The loaded release images
 remain available for another run.
 
-## Supply your own private configuration
+## Production installation
 
 The production templates are `compose.yaml` and `quadlet/`. Use an absolute
 private config directory outside Git. Give each role's unprivileged runtime
@@ -82,8 +88,10 @@ With Compose, export `HOSTING_CONFIG_DIR` and run
 `docker compose -f compose.yaml up --detach --no-build --pull never`.
 Use `docker compose -f compose.yaml down` to stop the services and keep state.
 
-For Quadlet, load the verified image archive and pass a persistent, private
-configuration directory and an unused loopback port to the release installer:
+For Quadlet, run as the rootless service account with an active user manager.
+Pass a persistent, private configuration directory and an unused loopback
+port to the release installer. Use an absolute configuration path made from
+letters, digits, periods, underscores, hyphens and slashes.
 
 ```bash
 podman load --input "$name-images.tar.gz"
@@ -92,8 +100,8 @@ bash "$name/install-quadlet.sh" check example "$config" 28443
 bash "$name/install-quadlet.sh" install example "$config" 28443
 ```
 
-The installer checks the loaded image identities and renders the release
-templates for the instance. It installs instance-scoped units in the user
+`check` verifies loaded image identities and renders the release templates
+without starting services. `install` places the rendered units in the user
 Quadlet directory and starts the broker, edge and both workers. The edge uses
 loopback and each stateful role has a separate named volume. The user manager
 starts the units again at its next startup. Configure lingering separately
@@ -103,27 +111,22 @@ An optional fifth argument is a private directory containing role-specific
 `broker.container.d`, `edge.container.d`, `worker.container.d` or
 `worker-secondary.container.d` directories with `.conf` files. Use this for
 operator-approved integrations such as an independently managed identity
-provider or custom worker. The systemd user account must trust those files.
+provider or custom worker. The installer prefixes drop-in directory names
+with the instance name and copies their contents verbatim. Use the actual
+instance name in references to generated networks and units. See
+[Enrollment](../enrollment/README.md#share-the-policy-directory) and
+[Model workers](../model-worker/README.md#configure-a-lane).
+The systemd user account must trust those files.
 The installer never transfers private inputs into the release bundle. Keep
 the identity provider, public listener, credentials, certificates and runtime
 backups under separate operator custody. Qualify actual readiness and mounts
 after applying private overrides.
 
 Reapplying identical inputs starts the same units without replacing them.
-For recreation, first quiesce application traffic and back up the state,
-then archive the managed units and install from the verified release:
-
-```bash
-bash "$name/install-quadlet.sh" retire example "$archive_directory"
-bash "$name/install-quadlet.sh" install example "$config" 28443
-```
-
-Retirement keeps the volumes. Reuse the instance name to reconnect the
-existing volumes, or select a unique instance name and another loopback port
-for an empty installation. Restore application backups separately, using a
-version that supports the saved state. Do not mount the same state into two
-writable deployments. Keep the public socket closed until the intended
-issuer, readiness and authentication checks pass.
+For stopped backup, recreation, isolated restore and cutover, follow the
+[release Quadlet lifecycle](https://github.com/monstertacle/monstertacle.hosting/blob/main/deploy/lifecycle.md#release-quadlet-instances).
+Retirement archives the units and keeps the volumes. Keep the public socket
+closed until the intended issuer, readiness and authentication checks pass.
 
 The worker image starts in deterministic mode by default. Before live use,
 qualify the configured model profile or deployment-owned composition, then complete loopback
@@ -133,13 +136,13 @@ covers the separately authorized activation.
 
 ## Human access enrollment
 
-Use the [operator enrollment guide](enrollment/README.md) to configure one
+Use the [operator enrollment guide](../enrollment/README.md) to configure one
 shared policy directory and manage human access through the release image.
 The disposable release fixture also supports `bash quickstart.sh compose enrollment`
 and `bash quickstart.sh quadlet enrollment`.
 
 For a standalone issuer with Docker Compose, see the
-[optional Keycloak reference](keycloak/README.md).
+[optional Keycloak reference](../keycloak/README.md).
 It includes a static OAuth client manifest example for a shared MCP endpoint.
 The Keycloak reference also includes a shared OAuth client manifest and a
 repeatable private admin command for existing realms.
@@ -148,7 +151,7 @@ exercise the public and confidential registrations with a disposable issuer.
 
 ### Optional model worker
 
-See [Configured model workers](model-worker/README.md) in the extracted bundle.
+See [Configured model workers](../model-worker/README.md).
 The `model` fixture mode runs on hosted Compose and Quadlet runners and checks
 two model profiles against a disposable HTTPS fixture. Use separately managed
 credentials and configuration for any real gateway.
