@@ -82,13 +82,48 @@ With Compose, export `HOSTING_CONFIG_DIR` and run
 `docker compose -f compose.yaml up --detach --no-build --pull never`.
 Use `docker compose -f compose.yaml down` to stop the services and keep state.
 
-For Quadlet, place the private inputs at
-`~/.config/monstertacle-hosting` or set the paths in the units. Install
-`quadlet/` under `~/.config/containers/systemd/`, reload the user manager,
-and start `hosting-edge.service`, `hosting-worker.service` and
-`hosting-worker-secondary.service`. The units bring up their broker and use
-distinct state volumes. The default private qualification port in both
-templates is `127.0.0.1:8443`.
+For Quadlet, load the verified image archive and pass a persistent, private
+configuration directory and an unused loopback port to the release installer:
+
+```bash
+podman load --input "$name-images.tar.gz"
+config="$HOME/.config/monstertacle-hosting/example"
+bash "$name/install-quadlet.sh" check example "$config" 28443
+bash "$name/install-quadlet.sh" install example "$config" 28443
+```
+
+The installer checks the loaded image identities and renders the release
+templates for the instance. It installs instance-scoped units in the user
+Quadlet directory and starts the broker, edge and both workers. The edge uses
+loopback and each stateful role has a separate named volume. The user manager
+starts the units again at its next startup. Configure lingering separately
+when the service must run without an interactive login.
+
+An optional fifth argument is a private directory containing role-specific
+`broker.container.d`, `edge.container.d`, `worker.container.d` or
+`worker-secondary.container.d` directories with `.conf` files. Use this for
+operator-approved integrations such as an independently managed identity
+provider or custom worker. The systemd user account must trust those files.
+The installer never transfers private inputs into the release bundle. Keep
+the identity provider, public listener, credentials, certificates and runtime
+backups under separate operator custody. Qualify actual readiness and mounts
+after applying private overrides.
+
+Reapplying identical inputs starts the same units without replacing them.
+For recreation, first quiesce application traffic and back up the state,
+then archive the managed units and install from the verified release:
+
+```bash
+bash "$name/install-quadlet.sh" retire example "$archive_directory"
+bash "$name/install-quadlet.sh" install example "$config" 28443
+```
+
+Retirement keeps the volumes. Reuse the instance name to reconnect the
+existing volumes, or select a unique instance name and another loopback port
+for an empty installation. Restore application backups separately, using a
+version that supports the saved state. Do not mount the same state into two
+writable deployments. Keep the public socket closed until the intended
+issuer, readiness and authentication checks pass.
 
 The worker image starts in deterministic mode by default. Before live use,
 qualify the configured model profile or deployment-owned composition, then complete loopback

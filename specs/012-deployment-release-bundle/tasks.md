@@ -8,6 +8,9 @@
 - [x] T006 Run capped local checks, push the topic, and merge after green checks at the exact PR head.
 - [x] T007 Verify main, publish the deployment release and prove anonymous asset download plus source-free execution.
 - [x] T008 Record measured local, hosted and public release evidence.
+- [x] T009 Package the production Quadlet installer and document its private inputs and retirement contract.
+- [ ] T010 Qualify installation on empty volumes, an identical retry and scoped retirement through the source-free release fixture.
+- [ ] T011 Publish the verified release and recreate the production installation using its public bundle and private operator inputs.
 
 ## Next deployment stage · Separate authorization
 

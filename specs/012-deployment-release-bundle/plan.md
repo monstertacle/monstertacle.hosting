@@ -30,6 +30,14 @@ before publication. Limit write permission to the publication job. Stage
 assets in a draft, verify their hashes before publishing and preserve published
 assets on retries. Record qualification and the scoped next live step.
 
+Reuse the Quadlet templates and renderer for a production installer shipped in
+the checksummed bundle. Validate the loaded images, stage units privately and
+refuse collisions. Install units as a single instance directory, permit a
+byte-equivalent retry and retire only owned services and their unit files.
+Operator-owned ingress, identity and data restoration stay outside the
+release. Exercise the installer and retirement through the source-free Quadlet
+fixture before publishing.
+
 ## Constitution check
 
 - Keep the existing .NET 11 projects and public dependencies. Use Bash for
