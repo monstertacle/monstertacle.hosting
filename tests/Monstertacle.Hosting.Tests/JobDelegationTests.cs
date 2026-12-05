@@ -61,6 +61,26 @@ public sealed class JobDelegationTests
         Assert.Equal(HttpStatusCode.NotFound, blocked.StatusCode);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissingParentLinkCannotConvertAClaimedChildIntoAnOrdinaryJob(bool keepOrphan)
+    {
+        await using var test = new DelegationFixture();
+        await test.StartAsync();
+        var request = await test.Request();
+        await test.Admit(request);
+        using var worker = test.Host.Broker.ConnectWorker("secondary");
+        var claim = await Claim(worker, new(Guid.NewGuid()));
+        test.Host.State.LoseDelegationLink(test.Parent.JobId, keepOrphan);
+        using var read = await test.Owner.GetAsync(test.Route);
+        using var replacement = await test.Owner.PostAsJsonAsync(test.Route, request with { MutationId = Guid.NewGuid() });
+        using var dispatch = await worker.PostAsync(WorkerJobPath(claim) + "/dispatch", null);
+        Assert.Equal(HttpStatusCode.InternalServerError, read.StatusCode);
+        Assert.Equal(HttpStatusCode.InternalServerError, replacement.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, dispatch.StatusCode);
+    }
+
     [Fact]
     public async Task ReconnectAndRacingMutationsAdmitExactlyOneSelectedLane()
     {

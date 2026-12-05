@@ -12,7 +12,12 @@ internal sealed class FixtureState(string directory)
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = DatabasePath, Pooling = false }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "DROP TABLE job_delegations; PRAGMA user_version = 5;";
+        command.CommandText = """
+            DROP TABLE job_delegations;
+            DROP INDEX sessions_by_handover;
+            ALTER TABLE sessions DROP COLUMN delegated_from;
+            PRAGMA user_version = 5;
+            """;
         command.ExecuteNonQuery();
     }
 
@@ -36,6 +41,20 @@ internal sealed class FixtureState(string directory)
         command.CommandText = "UPDATE job_delegations SET parent_sha256 = $digest WHERE parent_job = $job;";
         command.Parameters.AddWithValue("$digest", new string('0', 64));
         command.Parameters.AddWithValue("$job", parent.ToString("D"));
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
+    public void LoseDelegationLink(Guid parent, bool keepOrphan)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = DatabasePath, Pooling = false, ForeignKeys = false }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = keepOrphan
+            ? "UPDATE job_delegations SET parent_job = $missing WHERE parent_job = $parent"
+            : "DELETE FROM job_delegations WHERE parent_job = $parent";
+        if (keepOrphan) command.Parameters.AddWithValue("$missing", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("$parent", parent.ToString("D"));
         Assert.Equal(1, command.ExecuteNonQuery());
     }
 

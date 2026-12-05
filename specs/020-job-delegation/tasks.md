@@ -17,3 +17,5 @@ Review added a current-policy check inside the writer transaction. The 2 additio
 The reviewed candidate passed 51 Release tests with the authentic GitHub case skipped locally. Codemetr reported zero numeric violations in 80 files and 137 types. All 17 changed C# files were bound for each of the five SOLID analyses with zero compilation errors and zero violations.
 
 The handover digest is pinned independently in the delegation record. A subsequent recovery test introduces a mismatched pinned digest and verifies that reading, replaying admission and dispatching the already claimed worker all fail closed. The final local Release run passed 52 tests.
+
+Two restore tests also remove a durable delegation link or restore it with an unresolvable parent. Child sessions record their parent in their own durable row. Mismatched custody blocks a new handover and the previously claimed child cannot dispatch as ordinary work. The final tree passed 54 Release tests with the authentic GitHub case skipped locally.

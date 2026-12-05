@@ -44,7 +44,8 @@ internal sealed partial class SessionStore
                 SELECT 1 FROM json_each($grants) g
                 WHERE g.value ->> 'person' = s.principal AND g.value ->> 'project' = s.project
                   AND g.value ->> 'issuer' = s.issuer AND g.value ->> 'subject' = s.subject
-                  AND (d.parent_job IS NULL OR parent.lane IN (SELECT value FROM json_each(g.value, '$.parents')))
+                  AND ((d.parent_job IS NULL AND s.delegated_from IS NULL) OR
+                       (d.parent_job = s.delegated_from AND parent.lane IN (SELECT value FROM json_each(g.value, '$.parents'))))
               )
             ORDER BY s.admitted_utc, j.id LIMIT 1;
             """, ("$lane", worker.Lane), ("$grants", JsonSerializer.Serialize(grants)));

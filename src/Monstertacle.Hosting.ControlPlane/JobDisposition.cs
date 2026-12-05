@@ -51,6 +51,7 @@ internal sealed partial class SessionStore
         var admission = Admit(connection, tx, access, child, digest, [request.ChildLane]);
         if (admission.Session is not { } admitted) return new(DispositionOutcome.Capacity);
         using var link = Command(connection, tx, """
+            UPDATE sessions SET delegated_from = $job WHERE id = $child;
             INSERT INTO job_delegations (parent_job, parent_sha256, child_session, principal, project, admission_id)
             VALUES ($job, $handover, $child, $principal, $project, $mutation);
             """, ("$job", jobId.ToString("D")), ("$child", admitted.SessionId.ToString("D")),

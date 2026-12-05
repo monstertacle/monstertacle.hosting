@@ -10,6 +10,8 @@ internal sealed partial class SessionStore
     private static void AddDelegationSchema(SqliteConnection connection, SqliteTransaction transaction)
     {
         using var schema = Command(connection, transaction, """
+            ALTER TABLE sessions ADD COLUMN delegated_from TEXT REFERENCES jobs(id);
+            CREATE UNIQUE INDEX sessions_by_handover ON sessions(delegated_from) WHERE delegated_from IS NOT NULL;
             CREATE TABLE job_delegations (
                 parent_job TEXT PRIMARY KEY REFERENCES jobs(id),
                 parent_sha256 TEXT NOT NULL,
@@ -45,12 +47,20 @@ internal sealed partial class SessionStore
         CheckArtifacts(connection, tx, result.Manifest);
         var state = new JobDelegation(1, sessionId, jobId, result.Sha256, 0);
         using var query = Command(connection, tx, """
-            SELECT d.child_session, j.lane, d.admission_id, d.acceptance_id, d.accepted_sha256, s.payload_digest, d.parent_sha256
-            FROM job_delegations d JOIN sessions s ON s.id = d.child_session
-            JOIN jobs j ON j.session_id = s.id WHERE d.parent_job = $job;
+            WITH child(id) AS (
+                SELECT child_session FROM job_delegations WHERE parent_job = $job
+                UNION SELECT id FROM sessions WHERE delegated_from = $job
+            )
+            SELECT s.id, j.lane, d.admission_id, d.acceptance_id, d.accepted_sha256, s.payload_digest, d.parent_sha256,
+                   d.parent_job, s.delegated_from
+            FROM child LEFT JOIN job_delegations d ON d.child_session = child.id
+            LEFT JOIN sessions s ON s.id = child.id LEFT JOIN jobs j ON j.session_id = s.id;
             """, ("$job", jobId.ToString("D")));
         using var row = query.ExecuteReader();
         if (!row.Read()) return new(parent.Project, job.Lane, state, null);
+        if (row.IsDBNull(7) || row.IsDBNull(8) || row.IsDBNull(1) ||
+            row.GetString(7) != jobId.ToString("D") || row.GetString(7) != row.GetString(8))
+            throw new InvalidDataException("The child session and its delegation disagree on their parent.");
         var childLane = row.GetString(1);
         if (!access.CanDelegate(parent.Project, job.Lane, childLane)) return null;
         if (row.GetString(6) != result.Sha256)
@@ -89,15 +99,19 @@ internal sealed partial class SessionStore
         string project, Guid childSession, string childLane)
     {
         using var origin = Command(connection, tx, """
-            SELECT j.session_id, j.id FROM job_delegations d JOIN jobs j ON j.id = d.parent_job
-            WHERE d.child_session = $child;
+            SELECT s.delegated_from, d.parent_job, j.session_id FROM sessions s
+            LEFT JOIN job_delegations d ON d.child_session = s.id
+            LEFT JOIN jobs j ON j.id = d.parent_job WHERE s.id = $child;
             """, ("$child", childSession.ToString("D")));
         Guid parentSession;
         Guid parentJob;
         using (var row = origin.ExecuteReader())
         {
-            if (!row.Read()) return true;
-            parentSession = Guid.Parse(row.GetString(0));
+            if (!row.Read()) return false;
+            if (row.IsDBNull(0) && row.IsDBNull(1)) return true;
+            if (row.IsDBNull(0) || row.IsDBNull(1) || row.IsDBNull(2) || row.GetString(0) != row.GetString(1))
+                return false;
+            parentSession = Guid.Parse(row.GetString(2));
             parentJob = Guid.Parse(row.GetString(1));
         }
         var handover = ReadHandover(connection, tx, access, parentSession, parentJob);
